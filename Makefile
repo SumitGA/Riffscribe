@@ -150,7 +150,8 @@ mobile-release: ## Store builds for Android and iOS together, after a native cha
 	@test "$$(node -p "require('./$(MOBILE_DIR)/app.json').expo.version")" = "$(VERSION)" \
 		|| { echo "app.json's version isn't $(VERSION): bump it in a PR first"; exit 1; }
 	@test -z "$$(git status --porcelain)" || { echo 'commit or stash your changes first'; exit 1; }
-	cd $(MOBILE_DIR) && npx eas-cli build --platform all --profile production
+	# EAS_NO_VCS: upload only what .easignore lets through, not the whole git checkout (TD-50).
+	cd $(MOBILE_DIR) && EAS_NO_VCS=1 npx eas-cli build --platform all --profile production
 
 lint: ## Ruff lint and format check
 	uv run ruff check .

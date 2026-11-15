@@ -1,0 +1,99 @@
+# What EAS Build uploads (TD-50). EAS reads this file *instead of* every .gitignore, so it
+# repeats them: the root .gitignore, then apps/mobile/.gitignore with its paths made
+# repo-relative, then what the app build never needs (ML models, test audio, docs), which
+# made the upload ~89 MB and kept failing midway.
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+*.egg-info/
+
+# Rust / maturin
+target/
+*.so
+*.pyd
+
+# Pipeline run output
+out/
+work/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Local test recordings and pipeline output: never commit these.
+# Only deliberate test fixtures under tests/fixtures/ are tracked.
+*.m4a
+*.mp3
+*.wav
+*.flac
+*.aac
+*.ogg
+*.mid
+*.midi
+*.npz
+!**/tests/fixtures/**
+!tools/e2e_fixtures/**
+# ...but never caches, even inside fixtures (the line above would re-include them).
+**/__pycache__/
+
+# Secrets and infrastructure state (ADR-0010): real values live only on the VM and the
+# owner's machine.
+.env
+!.env.example
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.tfvars.example
+
+# Editor swap files
+*.swp
+
+# graphify knowledge graph (local only, rebuilt by its git hooks)
+graphify-out/
+# Claude Code personal settings
+.claude/settings.local.json
+
+# ---- apps/mobile/.gitignore ----
+apps/mobile/**/node_modules/
+apps/mobile/**/.expo/
+apps/mobile/**/dist/
+apps/mobile/**/web-build/
+apps/mobile/**/expo-env.d.ts
+apps/mobile/**/.kotlin/
+apps/mobile/**/*.orig.*
+apps/mobile/**/*.jks
+apps/mobile/**/*.p8
+apps/mobile/**/*.p12
+apps/mobile/**/*.key
+apps/mobile/**/*.mobileprovision
+apps/mobile/**/.metro-health-check*
+apps/mobile/**/npm-debug.*
+apps/mobile/**/yarn-debug.*
+apps/mobile/**/yarn-error.*
+apps/mobile/**/.DS_Store
+apps/mobile/**/*.pem
+apps/mobile/**/.env*.local
+apps/mobile/**/*.tsbuildinfo
+apps/mobile/ios
+apps/mobile/android
+apps/mobile/assets/viewer/
+apps/mobile/google-services.json
+
+# ---- not needed to build the app ----
+packages/pipeline/src/pipeline/models/**/*.onnx
+**/tests/fixtures/
+tools/e2e_fixtures/
+tools/soundfont/
+docs/
+graphify-out/
+out/
+**/node_modules/
+**/.env*.local
