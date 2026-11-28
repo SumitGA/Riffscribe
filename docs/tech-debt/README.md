@@ -57,6 +57,7 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-47](#td-47-subscriptions-through-revenuecat-copied-into-our-database) | Subscriptions through RevenueCat, copied into our database | Backend / billing | Revenue passes RevenueCat's free tier, or an outage blocks purchases |
 | [TD-48](#td-48-pros-benefits-written-into-the-app) | Pro's benefits written into the app | Mobile / billing | Pro's limits change, or several paid plans |
 | [TD-49](#td-49-android-purchases-released-without-a-sandbox-test) | Android purchases released without a sandbox test | Mobile / billing | The first real Android purchase, or any Google Play billing change |
+| [TD-50](#td-50-eas-uploads-a-hand-kept-easignore-instead-of-git) | EAS uploads a hand-kept `.easignore` instead of git | Mobile / release | A store build misses a file, or EAS fixes large uploads |
 
 ---
 
@@ -1551,3 +1552,27 @@ code is the same for both stores, and its tests cover Play's `pro:monthly` produ
 in Play Console afterwards) and watch it reach production (`billing_events`, `GET /me`). Do the
 full sandbox run before any change to Google Play billing.
 
+## TD-50: EAS uploads a hand-kept `.easignore` instead of git
+
+**Concept.** A cloud build on EAS starts by uploading the project. By default EAS packs the git
+checkout, which in this monorepo is about 89 MB (models, test fixtures, docs, `.git`). The
+upload for iOS 1.1.0 failed with EPIPE three times, and each failed attempt used up a build
+number.
+
+**What we did.** A repo-root `.easignore` lists what not to upload: the root and app
+`.gitignore` rules (made relative to the repo root) plus the pipeline's ONNX models, test
+fixtures, `tools/e2e_fixtures/`, `tools/soundfont/`, `docs/` and local output folders.
+`make mobile-release` sets `EAS_NO_VCS=1`, so EAS uses `.easignore` instead of git. The upload
+is 5.4 MB and takes a couple of seconds.
+
+**Pros**
+- Store builds upload reliably, even on a slow connection.
+
+**Cons**
+- `.easignore` replaces `.gitignore` for EAS, so it has to be kept in step by hand: a new
+  ignored secret or build folder must be added to both.
+- If a folder the app build needs is excluded by mistake, the build fails on EAS (or, worse,
+  builds without an asset).
+
+**When to revisit.** When a store build misses a file, when a `.gitignore` changes, or if EAS
+handles large uploads reliably again.
