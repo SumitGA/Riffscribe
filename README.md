@@ -7,17 +7,13 @@ guitar tab, which you can play back and export as PDF, Guitar Pro, MusicXML and 
 
 ## How it works
 
-```
-Phone app ──► API ──► Postgres (jobs, users, scores)
-  │            │
-  │            └──► Queue ──► worker: normalize → separate → transcribe → quantize → notation → tab
-  └── uploads and downloads straight to object storage (presigned URLs)
-```
+![Riffscribe architecture: the app talks to a stateless FastAPI service through a Cloudflare Tunnel; the API queues jobs in Valkey; a worker runs six pipeline stages and reads and writes files in Cloudflare R2; the app uploads and downloads audio and scores straight to R2 with presigned URLs](docs/architecture.svg)
 
-The app uploads audio directly to object storage and asks the API to transcribe it. A worker runs
-the pipeline (Basic Pitch for notes, our own beat tracker and MusicXML writer, a Rust tab
-fingering stage) and the app shows the result with alphaTab. [CLAUDE.md](CLAUDE.md) has the full
-architecture, rules and conventions; [docs/adr](docs/adr) the decisions behind it; and
+The app uploads audio directly to object storage and asks the API to transcribe it. The API never
+runs ML itself: it queues the job, and a worker runs the pipeline (GAPS for guitar notes, Basic
+Pitch for piano notes and chord activations, Beat This! for beats, our own MusicXML writer and a
+Rust tab fingering stage). The app shows the result with alphaTab. [CLAUDE.md](CLAUDE.md) has the
+full architecture, rules and conventions; [docs/adr](docs/adr) the decisions behind it; and
 [docs/tech-debt](docs/tech-debt/README.md) every deliberate trade-off with its pros and cons.
 
 ## Repository
@@ -65,6 +61,7 @@ make e2e                       # upload, transcribe, download: the whole flow
 
 ## Status
 
-Phases 1 (pipeline), 2 (backend) and 3 (mobile app) are built; transcription quality has known
-gaps listed in the tech-debt log. Next: a staging environment (OpenStack, Cloudflare R2, EAS
-builds, Google Play internal testing), then the editor (Phase 4) and production (Phase 5).
+Live on the App Store and Google Play since November 2026, with production running in my home lab
+(ADR-0012). Phases 1 to 4 (pipeline, backend, mobile app, editor) are done, and Phase 5 has
+staging, production releases, the admin section and Riffscribe Pro subscriptions (ADR-0016).
+Next is song mode: separating the guitar from a full mix (ADR-0009).

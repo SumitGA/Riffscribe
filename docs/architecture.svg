@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1010" viewBox="0 0 1600 1010" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="j" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d97706"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #c9ced6; stroke-width: 1.5; }
+      .key { fill: #fffbeb; stroke: #d97706; stroke-width: 1.5; }
+      .group { fill: #f6f7f9; stroke: #9ca3af; stroke-width: 1.5; stroke-dasharray: 6 5; }
+      .chip { fill: #f3f4f6; stroke: #d1d5db; stroke-width: 1; }
+      .t { font-size: 16px; font-weight: 700; fill: #111827; }
+      .s { font-size: 13px; fill: #4b5563; }
+      .c { font-size: 12.5px; fill: #1f2937; }
+      .g { font-size: 14px; font-weight: 700; fill: #374151; }
+      .l { font-size: 12px; fill: #6b7280; }
+      .lj { font-size: 12px; fill: #b45309; font-weight: 600; }
+      .e { fill: none; stroke: #6b7280; stroke-width: 1.5; marker-end: url(#a); }
+      .ej { fill: none; stroke: #d97706; stroke-width: 2; marker-end: url(#j); }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1010" fill="#ffffff"/>
+
+  <text x="40" y="38" font-size="24" font-weight="800" fill="#111827">Riffscribe architecture</text>
+  <text x="40" y="62" class="s">Audio to guitar tab and sheet music. The amber path is a transcription job; grey lines are supporting traffic.</text>
+
+  <!-- Left column: auth, push, app -->
+  <rect x="40" y="160" width="130" height="90" rx="10" class="box"/>
+  <text x="56" y="190" class="t">Clerk</text>
+  <text x="56" y="212" class="s">Sign-in, JWTs</text>
+  <text x="56" y="230" class="s">(API checks JWKS)</text>
+
+  <rect x="190" y="160" width="130" height="90" rx="10" class="box"/>
+  <text x="206" y="190" class="t">Expo Push</text>
+  <text x="206" y="212" class="s">"Your score</text>
+  <text x="206" y="230" class="s">is ready"</text>
+
+  <rect x="40" y="300" width="280" height="220" rx="12" class="key"/>
+  <text x="58" y="332" class="t">Mobile app</text>
+  <text x="58" y="356" class="s">iOS and Android</text>
+  <text x="58" y="378" class="s">Expo, React Native, TypeScript</text>
+  <text x="58" y="400" class="s">TanStack Query</text>
+  <text x="58" y="422" class="s">alphaTab score viewer and editor</text>
+  <text x="58" y="444" class="s">Playback synced to the recording</text>
+  <text x="58" y="466" class="s">Exports PDF, Guitar Pro,</text>
+  <text x="58" y="488" class="s">MusicXML, MIDI</text>
+
+  <!-- Middle column: stores, RevenueCat, Cloudflare -->
+  <rect x="400" y="100" width="220" height="80" rx="10" class="box"/>
+  <text x="416" y="130" class="t">App Store, Google Play</text>
+  <text x="416" y="154" class="s">Pro subscriptions</text>
+
+  <rect x="400" y="210" width="220" height="70" rx="10" class="box"/>
+  <text x="416" y="240" class="t">RevenueCat</text>
+  <text x="416" y="262" class="s">Entitlements, refunds</text>
+
+  <rect x="400" y="320" width="220" height="150" rx="12" class="box"/>
+  <text x="416" y="350" class="t">Cloudflare</text>
+  <text x="416" y="374" class="s">Tunnel: no open ports</text>
+  <text x="416" y="396" class="s">at home</text>
+  <text x="416" y="420" class="s">Access: guards /admin</text>
+  <text x="416" y="444" class="s">DNS and TLS</text>
+
+  <!-- Home lab group -->
+  <rect x="680" y="100" width="880" height="600" rx="16" class="group"/>
+  <text x="700" y="128" class="g">Home lab: OpenStack VM, Docker Compose, provisioned with Terraform</text>
+
+  <rect x="710" y="340" width="140" height="100" rx="10" class="box"/>
+  <text x="726" y="370" class="t">Caddy</text>
+  <text x="726" y="392" class="s">Reverse proxy,</text>
+  <text x="726" y="410" class="s">public pages</text>
+
+  <rect x="900" y="300" width="260" height="180" rx="12" class="box"/>
+  <text x="918" y="330" class="t">API (FastAPI)</text>
+  <text x="918" y="354" class="s">Stateless, p95 under 200 ms</text>
+  <text x="918" y="376" class="s">Jobs, quotas, presigned URLs</text>
+  <text x="918" y="398" class="s">Score versions (edits)</text>
+  <text x="918" y="420" class="s">RevenueCat webhook</text>
+  <text x="918" y="442" class="s">Admin API (audited)</text>
+  <text x="918" y="464" class="s">Never runs ML inline</text>
+
+  <rect x="900" y="540" width="260" height="110" rx="12" class="box"/>
+  <text x="918" y="570" class="t">PostgreSQL 16</text>
+  <text x="918" y="594" class="s">Users, jobs, stage status,</text>
+  <text x="918" y="614" class="s">score versions, subscriptions</text>
+  <text x="918" y="634" class="s">Metadata only, no blobs</text>
+
+  <rect x="1200" y="150" width="340" height="110" rx="12" class="box"/>
+  <text x="1218" y="180" class="t">Valkey (Redis Streams)</text>
+  <text x="1218" y="204" class="s">Separate CPU and ML queues</text>
+  <text x="1218" y="224" class="s">Priority lane for Pro</text>
+  <text x="1218" y="244" class="s">Dead-letter queue</text>
+
+  <rect x="1200" y="320" width="340" height="340" rx="12" class="key"/>
+  <text x="1218" y="348" class="t">Worker (Python, CPU)</text>
+  <rect x="1218" y="362" width="304" height="30" rx="6" class="chip"/>
+  <text x="1230" y="382" class="c">1  normalize: decode, checks, dedup cache</text>
+  <rect x="1218" y="400" width="304" height="30" rx="6" class="chip"/>
+  <text x="1230" y="420" class="c">2  separate: Demucs (optional)</text>
+  <rect x="1218" y="438" width="304" height="30" rx="6" class="chip"/>
+  <text x="1230" y="458" class="c">3  transcribe: GAPS, Basic Pitch, Beat This!</text>
+  <rect x="1218" y="476" width="304" height="30" rx="6" class="chip"/>
+  <text x="1230" y="496" class="c">4  quantize: beats, bars, chords</text>
+  <rect x="1218" y="514" width="304" height="30" rx="6" class="chip"/>
+  <text x="1230" y="534" class="c">5  notation: own MusicXML writer</text>
+  <rect x="1218" y="552" width="304" height="30" rx="6" class="chip"/>
+  <text x="1230" y="572" class="c">6  tab: Rust Viterbi fingering (PyO3)</text>
+  <text x="1218" y="608" class="s">ONNX Runtime, int8 models</text>
+  <text x="1218" y="628" class="s">Idempotent stages, 3 attempts</text>
+  <text x="1218" y="648" class="s">Cache key: sha256(audio) + pipeline version</text>
+
+  <text x="710" y="560" class="t">Observability</text>
+  <text x="710" y="584" class="s">Prometheus metrics:</text>
+  <text x="710" y="604" class="s">queue depth, stage</text>
+  <text x="710" y="624" class="s">duration, failure rate</text>
+  <text x="710" y="648" class="s">JSON logs and traces</text>
+  <text x="710" y="668" class="s">carrying job_id</text>
+
+  <!-- R2 -->
+  <rect x="680" y="800" width="880" height="80" rx="12" class="box"/>
+  <text x="700" y="832" class="t">Cloudflare R2 (S3 API)</text>
+  <text x="700" y="856" class="s">Audio and artifacts under users/{user_id}/jobs/{job_id}/{stage}/; uploads deleted after processing; nightly database backups</text>
+
+  <!-- Delivery band -->
+  <rect x="40" y="910" width="1520" height="70" rx="12" class="box"/>
+  <text x="58" y="938" class="t">Delivery</text>
+  <text x="58" y="962" class="s">GitHub Actions: lint, strict types, tests, accuracy regression (mir_eval), end-to-end. Images to GHCR, staging first, production only from tagged releases. App: EAS Build for store builds, EAS Update over the air.</text>
+
+  <!-- Supporting edges (grey) -->
+  <path class="e" d="M105,300 L105,252"/>
+  <path class="e" d="M320,330 L360,330 L360,140 L398,140"/>
+  <text x="326" y="348" class="l">purchase</text>
+  <path class="e" d="M510,180 L510,208"/>
+  <path class="e" d="M510,280 L510,318"/>
+  <text x="518" y="303" class="l">webhook</text>
+  <path class="e" d="M1200,600 L1162,600"/>
+  <text x="1164" y="592" class="l">status</text>
+  <path class="e" d="M1030,480 L1030,538"/>
+  <path class="e" d="M1030,650 L1030,798"/>
+  <text x="1038" y="780" class="l">nightly backup</text>
+  <path class="e" d="M1540,420 L1580,420 L1580,80 L255,80 L255,158"/>
+  <text x="1000" y="74" class="l">push notification when the score is ready</text>
+
+  <!-- Job path (amber) -->
+  <path class="ej" d="M320,410 L398,410"/>
+  <text x="326" y="400" class="lj">API + JWT</text>
+  <path class="ej" d="M620,390 L708,390"/>
+  <path class="ej" d="M850,390 L898,390"/>
+  <path class="ej" d="M1030,300 L1030,205 L1198,205"/>
+  <text x="1040" y="196" class="lj">enqueue</text>
+  <path class="ej" d="M1370,260 L1370,318"/>
+  <text x="1378" y="294" class="lj">consume</text>
+  <path class="ej" d="M1370,660 L1370,798"/>
+  <text x="1378" y="740" class="lj">read and write artifacts</text>
+  <path class="ej" d="M180,520 L180,840 L678,840"/>
+  <text x="196" y="830" class="lj">presigned PUT and GET (15 min), audio never passes through the API</text>
+</svg>
