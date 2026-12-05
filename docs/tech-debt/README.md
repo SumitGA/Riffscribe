@@ -58,6 +58,7 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-48](#td-48-pros-benefits-written-into-the-app) | Pro's benefits written into the app | Mobile / billing | Pro's limits change, or several paid plans |
 | [TD-49](#td-49-android-purchases-released-without-a-sandbox-test) | Android purchases released without a sandbox test | Mobile / billing | The first real Android purchase, or any Google Play billing change |
 | [TD-50](#td-50-eas-uploads-a-hand-kept-easignore-instead-of-git) | EAS uploads a hand-kept `.easignore` instead of git | Mobile / release | A store build misses a file, or EAS fixes large uploads |
+| [TD-51](#td-51-storage-connections-closed-after-60-s-idle) | Storage connections closed after 60 s idle | Platform / storage | Storage moves next to the workers, or botocore gains an idle limit |
 
 ---
 
@@ -1576,3 +1577,43 @@ is 5.4 MB and takes a couple of seconds.
 
 **When to revisit.** When a store build misses a file, when a `.gitignore` changes, or if EAS
 handles large uploads reliably again.
+
+## TD-51: Storage connections closed after 60 s idle
+
+**Concept.** An HTTP client keeps its connections open after a request and reuses them, which
+saves the 0.3-0.4 s it takes to open a secure connection from the home lab to R2. Routers and
+carrier NATs on the way forget a connection that has been quiet for a while, without telling
+either end. A request sent on a forgotten connection never gets an answer, so the client waits
+for its read timeout. botocore's defaults are 60 s to connect and 60 s per read.
+
+**What happened.** On production (December 2026) every job that arrived after the worker had
+been idle for about ten minutes or more lost 60 s on each of its first three or four stages,
+4-5 minutes in all instead of about 10 s, including during a customer demo. Each stage moves
+files on several connections at once, so each stage picked up another forgotten one until
+they had all been replaced. Staging looked fine because jobs there usually run back to back.
+
+**What we did.** `ObjectStore` (`tabscribe_platform/storage.py`) notes when its last request
+finished; if that was more than 60 s ago and none is running, it closes the client's pooled
+connections before the next request (`client.close()`; the client reconnects). Every request
+has a 5 s connect and 20 s read timeout and at most 3 tries with backoff. Each failed attempt
+is logged as `storage request failed` (with the job's `job_id`; the worker's transfer threads
+now carry its log context) and counted in `tabscribe_storage_retries_total`.
+
+**Pros**
+- The first job after an idle spell costs one new connection (about 0.3 s), not minutes.
+- No kernel settings: TCP keepalive would also work, but it needs a lower
+  `net.ipv4.tcp_keepalive_time` in the container (the Linux default is 2 h) and keeps
+  connections open for nothing.
+- A stall that still happens costs at most about 20 s per try, and it is logged and counted.
+
+**Cons**
+- botocore has no idle limit of its own, so this is our code wrapping each call; a new
+  `ObjectStore` method that talks to the store must use `self._request()` too.
+- 60 s is a guess below any router's idle limit seen so far (AWS NAT gateways: 350 s; the
+  home lab's path forgot within 11 minutes). A router that forgets sooner would still cost a
+  timeout, now 20 s, per forgotten connection.
+- A 20 s read timeout would cut off a single read that legitimately takes longer; R2 answers
+  in well under a second, and big files are read in many small reads.
+
+**When to revisit.** If `tabscribe_storage_retries_total` keeps rising, if storage moves next to
+the workers (AWS S3 in the same region), or if botocore gains an idle-connection limit.
