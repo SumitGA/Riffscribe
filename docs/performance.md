@@ -24,6 +24,32 @@ Staging has a faster CPU than production, so compare compute only on the same ma
 Overhead and gaps don't depend on the CPU: both VMs reach R2 over the same home-lab
 connection.
 
+## 2026-12: the first job after a quiet spell took 5 minutes
+
+During a demo on production, a job took about 5 minutes instead of about 10 s. The worker
+logs showed normalize at 61.8 s, separate 61.3 s, transcribe 126.1 s and quantize 61.9 s,
+while the pipeline's own work in those stages added up to under 3 s. Every extra minute was
+spent in storage calls, before a stage (downloading) or after it (uploading), and each was
+almost exactly 60 s.
+
+Sixty seconds is botocore's default read timeout. The worker keeps its connections to R2 open
+and reuses them; something between the home lab and R2 forgets connections that have been idle
+for a while, without telling either end. The first request on a forgotten connection waited 60 s
+for an answer that never came, then the retry on a new connection worked. Every job in the
+week's logs that followed an idle spell had the same pattern; a job that came a minute after
+another was fast. Staging looked fine only because I tested it with jobs back to back.
+
+The fix is the standard one: close connections that have been idle longer than the shortest
+router timeout on the path (60 s, TD-51), give every request a deadline (5 s connect, 20 s
+read, 3 tries), and log and count every failed attempt so it can't hide again. A unit test now
+plays the forgotten connection: without the fix it waits for the timeout, with it the request
+opens a new connection at once.
+
+### What I took away
+
+- Never rely on a client's default timeouts.
+- Test the first request after a quiet spell, not only requests back to back.
+
 ## 2026-11: the wait before Play on the phone
 
 After a transcription finished, the Play button seemed to take about 5 s to become available

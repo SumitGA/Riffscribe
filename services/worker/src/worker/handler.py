@@ -6,6 +6,7 @@ runner needs no changes), uploads what ran and queues the next stage. Any worker
 message, and running a message twice is harmless (stages are idempotent, ADR-0001).
 """
 
+import contextvars
 import logging
 import shutil
 import tempfile
@@ -227,8 +228,11 @@ class StageWorker:
         """Run object-storage transfers side by side: each is one round trip (about 0.4 s
         from the home lab to R2), and one after another they took most of a job's time."""
         with ThreadPoolExecutor(max_workers=_TRANSFER_THREADS) as pool:
-            for _ in pool.map(move, items):  # re-raises the first failure
-                pass
+            # Each transfer runs in a copy of this thread's context, so its log lines (a
+            # storage retry, say) still carry the job_id and stage.
+            futures = [pool.submit(contextvars.copy_context().run, move, i) for i in items]
+            for future in futures:  # re-raises the first failure
+                future.result()
 
     def _advance(self, delivery: Delivery, result: RunResult) -> str:
         message = delivery.message
