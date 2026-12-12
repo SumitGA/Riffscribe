@@ -11,6 +11,7 @@ const Purchases = {
   getOfferings: jest.fn(async () => ({ current: null, all: {} })),
   purchasePackage: jest.fn(async () => ({ customerInfo: {} })),
   restorePurchases: jest.fn(async () => ({})),
+  presentCodeRedemptionSheet: jest.fn(async () => {}),
 };
 
 export default Purchases;

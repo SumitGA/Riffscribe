@@ -60,6 +60,7 @@ These properties come with every app event (set by the library or at start-up): 
 |---|---|---|
 | `score_viewed` | `instrument`, `load_ms` (score screen opened to Play ready), `version` | app |
 | `score_view_failed` | `error` (error class, no message text) | app |
+| `sample_viewed` | `from` (`library`, `new_take`): the built-in sample score opened | app |
 | `playback_started` | `source` (`recording`, `synth`) | app |
 | `edit_started` | | app |
 | `edit_saved` | `changes` (count) | app |
@@ -77,6 +78,7 @@ These properties come with every app event (set by the library or at start-up): 
 | `purchase_cancelled` | `product` | app |
 | `purchase_failed` | `product`, `error` (RevenueCat error code) | app |
 | `restore_tapped` | `found` (bool) | app |
+| `redeem_code_opened` | | app ("Have a code?" on the Pro screen) |
 | `subscription_started`, `subscription_renewed`, `subscription_cancelled`, `subscription_expired`, `subscription_refunded` | `store` (`app_store`, `play_store`, `promotional`), `product` (`monthly`, `yearly`, `other`), `environment` (always `production`: sandbox purchases are not sent) | server (billing webhook) |
 
 ## Account

@@ -8,7 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Api, Me } from '@/api/client';
 import { useApi } from '@/api/provider';
 import Pro from '@/app/pro';
-import { buy, type ProOption, proOptions, restore } from '@/billing';
+import { buy, type ProOption, proOptions, redeemCode, restore } from '@/billing';
 
 jest.mock('@/api/provider', () => ({ useApi: jest.fn() }));
 jest.mock('expo-router', () => ({
@@ -21,6 +21,7 @@ jest.mock('@/billing', () => ({
   proOptions: jest.fn(),
   buy: jest.fn(),
   restore: jest.fn(async () => {}),
+  redeemCode: jest.fn(async () => {}),
   manageSubscription: jest.fn(async () => {}),
 }));
 
@@ -124,6 +125,12 @@ describe('Pro paywall', () => {
     await act(async () => {});
     expect(syncBilling).not.toHaveBeenCalled();
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('opens the store to redeem a promo code', async () => {
+    await renderPro();
+    await fireEvent.press(screen.getByText('Have a code?'));
+    expect(redeemCode).toHaveBeenCalled();
   });
 
   it('says when there is nothing to restore', async () => {

@@ -117,6 +117,20 @@ export default function NewTake() {
             />
           </View>
         )}
+        <Text variant="muted" style={styles.hint}>
+          A solo {guitar ? 'guitar' : 'piano'}, up to {minutes(maxClipSeconds(me.data))}. Songs with
+          a band or singing aren’t supported yet.{' '}
+          <Text
+            style={styles.link}
+            accessibilityRole="link"
+            onPress={() => {
+              track('sample_viewed', { from: 'new_take' });
+              router.push('/sample');
+            }}
+          >
+            See a sample
+          </Text>
+        </Text>
       </View>
       <Recorder
         onRecorded={(recorded) => {
@@ -416,6 +430,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   choices: { paddingHorizontal: space.xl, paddingTop: space.sm, gap: space.md },
   chips: { flexDirection: 'row', gap: space.sm },
+  hint: { lineHeight: 20 },
+  link: { color: colors.accent, textDecorationLine: 'underline' },
   error: { color: colors.dangerText, textAlign: 'center', paddingHorizontal: space.xl },
   review: { padding: space.xl, gap: space.xl },
   player: { padding: space.lg, gap: space.lg },

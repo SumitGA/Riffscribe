@@ -26,6 +26,7 @@ export type AppEvents = {
   progress_left: { stage: string | null };
   score_viewed: { instrument: Instrument | null; load_ms: number | null; version: number };
   score_view_failed: { error: string };
+  sample_viewed: { from: 'library' | 'new_take' };
   playback_started: { source: 'recording' | 'synth' };
   edit_started: Record<string, never>;
   edit_saved: { changes: number };
@@ -38,6 +39,7 @@ export type AppEvents = {
   purchase_cancelled: { product: Product };
   purchase_failed: { product: Product; error: string };
   restore_tapped: { found: boolean };
+  redeem_code_opened: Record<string, never>;
   analytics_opted_out: Record<string, never>;
 };
 

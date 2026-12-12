@@ -12,12 +12,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { track } from '@/analytics';
 import type { Instrument, JobStatus, JobSummary } from '@/api/client';
 import { useApi } from '@/api/provider';
 import { hasMonthlyLimit, monthlyLimit, planName } from '@/billing/plan';
 import { formatWhen, isFinished } from '@/jobs/status';
 import { colors, fonts, radius, space } from '@/theme';
-import { Card, Chip, ProgressBar, Text } from '@/ui';
+import { Button, Card, Chip, ProgressBar, Text } from '@/ui';
 import { hasSeenWelcome } from '@/welcome/seen';
 
 type Filter = 'all' | Instrument;
@@ -132,6 +133,14 @@ export default function Library() {
                 Tap the record button to play something, or import a file. Your scores will show up
                 here.
               </Text>
+              <Button
+                title="See a sample"
+                kind="secondary"
+                onPress={() => {
+                  track('sample_viewed', { from: 'library' });
+                  router.push('/sample');
+                }}
+              />
             </View>
           ) : null
         }

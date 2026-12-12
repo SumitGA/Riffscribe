@@ -90,6 +90,7 @@ function Screens() {
           />
           <Stack.Screen name="jobs/[id]" options={{ headerTitle: '' }} />
           <Stack.Screen name="acknowledgements" options={{ headerTitle: 'Acknowledgements' }} />
+          <Stack.Screen name="sample" options={{ headerTitle: 'Sample' }} />
           <Stack.Screen
             name="pro"
             options={{

@@ -27,6 +27,8 @@ work/
 *.m4a
 *.mp3
 *.wav
+# Except the app's built-in sample recording (GuitarSet, CC BY 4.0).
+!apps/mobile/assets/sample/*.m4a
 *.flac
 *.aac
 *.ogg
