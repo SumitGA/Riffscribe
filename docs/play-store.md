@@ -82,7 +82,7 @@ policy). Not designed for families.
 
 **News app**: No. **Government app**: No. **Financial features**: None. **Health**: None.
 
-**Data safety**:
+**Data safety** (last updated 12 December 2026, analytics added; sent for review that day):
 
 | Question | Answer |
 |---|---|
@@ -100,11 +100,11 @@ as sharing):
 | Personal info: Email address | Yes | Required | Account management | No |
 | Audio: Voice or sound recordings | Yes (the recording you upload) | Required | App functionality | No (deleted after transcription, but stored until then) |
 | App activity: Other user-generated content | Yes (transcriptions, edits) | Required | App functionality | No |
-| App activity: Other actions | Yes (transcriptions this month, for the free limit) | Required | App functionality | No |
-| App activity: App interactions | Yes (screens and features used, ADR-0017) | Optional (Account > Share usage data) | Analytics | No |
+| App activity: Other actions | Yes (transcriptions this month, for the free limit; transcription finished or failed, ADR-0017) | Required | App functionality, Analytics | No |
+| App activity: App interactions | Yes (screens and features used, ADR-0017) | Optional (users choose: the app asks first; Account > Share usage data) | Analytics | No |
 | App info and performance: Diagnostics | Yes (server error logs tied to a transcription; load times and errors in the app) | Required | App functionality, Analytics | No |
-| Financial info: Purchase history | Yes (Pro subscriptions, through RevenueCat) | Optional (only if the user subscribes) | App functionality | No |
-| Device or other IDs | Yes (notification token) | Optional (only if notifications are allowed) | App functionality | No |
+| Financial info: Purchase history | Yes (Pro subscriptions, through RevenueCat; subscription events to PostHog) | Optional (only if the user subscribes) | App functionality, Analytics | No |
+| Device or other IDs | Yes (notification token; PostHog's random per-install ID) | Optional (notifications allowed, or usage data shared) | App functionality, Analytics | No |
 
 Not collected: location, contacts, photos, files outside the recording, health, financial info,
 messages, web browsing, advertising ID.

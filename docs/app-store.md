@@ -95,6 +95,9 @@ Acknowledgements). iPad screenshots aren't needed (`supportsTablet` is false).
 
 ## App Privacy (nutrition label)
 
+Last published 12 December 2026 (analytics added: Performance Data, and Analytics as a purpose
+where the table says so). Changes go live on Publish, without a new version or review.
+
 **Tracking**: No. We don't link data with other companies' data for advertising and there's no
 advertising ID. Product analytics (PostHog, ADR-0017) are first-party use of our own app's
 data, which Apple doesn't count as tracking, so no App Tracking Transparency prompt.
@@ -109,7 +112,7 @@ for tracking**, purpose **App Functionality** unless the table says otherwise:
 | User Content | Audio Data | The recording the user uploads, deleted after transcription |
 | User Content | Other User Content | Transcriptions, edits and their versions |
 | Identifiers | User ID | The account ID (Clerk) that scopes every record; also Analytics |
-| Purchases | Purchase History | Pro subscriptions, through RevenueCat |
+| Purchases | Purchase History | Pro subscriptions, through RevenueCat; subscription events (also Analytics) |
 | Usage Data | Product Interaction | Transcriptions this month, for the free limit; screens and features used (Analytics) |
 | Diagnostics | Performance Data | Load times in the app (Analytics) |
 | Diagnostics | Other Diagnostic Data | Server error logs tied to a transcription; errors in the app (also Analytics) |
