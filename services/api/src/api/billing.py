@@ -27,9 +27,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from api.auth import CurrentUserDep
-from api.deps import ApiSettingsDep, LimiterDep, SessionDep
+from api.deps import AnalyticsDep, ApiSettingsDep, LimiterDep, SessionDep
 from api.revenuecat import Customers, RevenueCat, RevenueCatError
 from api.settings import ApiSettings
+from tabscribe_platform.analytics import Analytics, ServerEvent, track
 from tabscribe_platform.db import BillingEnvironment, BillingEvent, Subscription, User
 
 router = APIRouter(tags=["billing"])
@@ -122,12 +123,56 @@ def _handle(
     return "synced"
 
 
+# RevenueCat event types that become analytics events (docs/analytics.md). A refund arrives as a
+# CANCELLATION with cancel_reason CUSTOMER_SUPPORT.
+_ANALYTICS_EVENTS = {
+    "INITIAL_PURCHASE": ServerEvent.SUBSCRIPTION_STARTED,
+    "RENEWAL": ServerEvent.SUBSCRIPTION_RENEWED,
+    "CANCELLATION": ServerEvent.SUBSCRIPTION_CANCELLED,
+    "EXPIRATION": ServerEvent.SUBSCRIPTION_EXPIRED,
+}
+
+
+def _product(product_id: str | None) -> str | None:
+    """`monthly` or `yearly` from a store's product id (pro_monthly, pro:yearly, ...)."""
+    if product_id is None:
+        return None
+    lowered = product_id.lower()
+    for period in ("monthly", "yearly"):
+        if period in lowered:
+            return period
+    return "other"
+
+
+def _report(session: Session, analytics: Analytics, event: WebhookEvent) -> None:
+    """Real purchases only: sandbox events (including the review account's on production) are
+    test traffic."""
+    kind = _ANALYTICS_EVENTS.get(event.type)
+    if kind is None or event.environment.upper() != "PRODUCTION" or not event.app_user_id:
+        return
+    if event.app_user_id.startswith(ANONYMOUS_PREFIX):
+        return
+    extra = event.model_extra or {}
+    if (
+        kind is ServerEvent.SUBSCRIPTION_CANCELLED
+        and extra.get("cancel_reason") == "CUSTOMER_SUPPORT"
+    ):
+        kind = ServerEvent.SUBSCRIPTION_REFUNDED
+    properties = {
+        "store": event.store.lower() if event.store else None,
+        "product": _product(event.product_id),
+        "environment": "production",
+    }
+    track(session, analytics, event.app_user_id, kind, properties)
+
+
 @router.post("/billing/revenuecat", include_in_schema=False)
 def revenuecat_webhook(
     body: WebhookBody,
     session: SessionDep,
     settings: ApiSettingsDep,
     customers: CustomersDep,
+    analytics: AnalyticsDep,
     authorization: Annotated[str | None, Header()] = None,
 ) -> JSONResponse:
     secret = settings.revenuecat_webhook_secret
@@ -186,6 +231,8 @@ def revenuecat_webhook(
     stored.error = None
     session.commit()
     logger.info("billing event handled", extra={**log, "outcome": outcome})
+    if outcome == "synced":
+        _report(session, analytics, event)
     return JSONResponse({"outcome": outcome})
 
 

@@ -179,10 +179,16 @@ class MeOut(BaseModel):
     # The current terms of use, and whether this user has accepted them (needed to upload).
     terms_version: str
     terms_accepted: bool
+    # "Share usage data" in Account (ADR-0017); off means no product analytics for this user.
+    share_usage_data: bool = True
 
 
 class AcceptTermsRequest(BaseModel):
     version: str = Field(max_length=32)
+
+
+class UsageDataRequest(BaseModel):
+    share: bool
 
 
 EDIT_OPS = ("set_position", "set_pitch", "delete", "add", "set_duration")

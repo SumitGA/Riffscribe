@@ -183,6 +183,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/usage-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Usage Data
+         * @description "Share usage data" in Account (ADR-0017). Off stops the server's analytics events for
+         *     this user; the app stops its own.
+         */
+        put: operations["set_usage_data_me_usage_data_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -447,6 +468,11 @@ export interface components {
             terms_version: string;
             /** Terms Accepted */
             terms_accepted: boolean;
+            /**
+             * Share Usage Data
+             * @default true
+             */
+            share_usage_data?: boolean;
         };
         /**
          * Plan
@@ -553,6 +579,11 @@ export interface components {
          * @enum {string}
          */
         Tuning: "standard" | "drop_d";
+        /** UsageDataRequest */
+        UsageDataRequest: {
+            /** Share */
+            share: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -960,6 +991,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AcceptTermsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_usage_data_me_usage_data_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageDataRequest"];
             };
         };
         responses: {

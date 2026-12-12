@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import Field, PostgresDsn, RedisDsn, model_validator
+from pydantic import Field, PostgresDsn, RedisDsn, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # CLAUDE.md: presigned URLs expire in 15 minutes or less.
@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     # A received stage message is redelivered to another worker if its worker neither finishes
     # nor sends a heartbeat (`JobQueue.extend`) within this time.
     queue_visibility_timeout_s: int = Field(default=300, gt=0)
+    # Product analytics (ADR-0017): PostHog's public project token; unset sends nothing.
+    posthog_api_key: str | None = None
+    posthog_host: str = "https://eu.i.posthog.com"
+
+    @field_validator("posthog_api_key", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @model_validator(mode="after")
     def _public_endpoint_needs_endpoint(self) -> "Settings":
