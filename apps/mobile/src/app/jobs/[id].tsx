@@ -9,6 +9,7 @@ import type { CreateVersionRequest, Job } from '@/api/client';
 import { useApi } from '@/api/provider';
 import { findTake, forgetTake } from '@/audio/takes';
 import { RenameSheet } from '@/jobs/RenameSheet';
+import { track } from '@/analytics';
 import { formatWhen, isFinished, type StageState, stageStates } from '@/jobs/status';
 import { AddNoteSheet } from '@/score/AddNoteSheet';
 import { type Edit, type TappedBeat, type TappedNote, upsertEdit } from '@/score/edits';
@@ -55,6 +56,21 @@ export default function JobScreen() {
     refetchInterval: (query) =>
       query.state.data && isFinished(query.state.data.status) ? false : 1000,
   });
+  // Leaving while it's still being transcribed (the app says that's fine; how often do people?).
+  const latest = useRef(job.data);
+  useEffect(() => {
+    latest.current = job.data;
+  }, [job.data]);
+  useEffect(
+    () => () => {
+      const last = latest.current;
+      if (last && !isFinished(last.status)) {
+        const running = last.stages.find((s) => s.status === 'running');
+        track('progress_left', { stage: running?.stage ?? null });
+      }
+    },
+    [],
+  );
 
   if (job.isPending) {
     return <ActivityIndicator color={colors.accent} style={styles.loading} />;
@@ -260,6 +276,11 @@ function Score({
   // Restoring is a save too: no edits, starting from the chosen version's content.
   const save = useMutation({
     mutationFn: async (restore?: number) => {
+      if (restore === undefined) {
+        track('edit_saved', { changes: edits.length });
+      } else {
+        track('version_restored', {});
+      }
       const created = await api.createVersion(job.id, {
         base_version: outputs.version,
         edits: restore === undefined ? (edits as CreateVersionRequest['edits']) : [],
@@ -299,6 +320,7 @@ function Score({
   ];
 
   const onExport = async (format: ExportFormat) => {
+    track('exported', { format: format === 'guitarPro' ? 'guitar_pro' : format });
     const name = fileName(title, format);
     const view = scoreView.current;
     switch (format) {
@@ -428,7 +450,13 @@ function Score({
             <IconButton label="Versions" onPress={() => setHistory(true)}>
               <History color={colors.text} size={20} />
             </IconButton>
-            <IconButton label="Edit the score" onPress={() => setEditing(true)}>
+            <IconButton
+              label="Edit the score"
+              onPress={() => {
+                track('edit_started', {});
+                setEditing(true);
+              }}
+            >
               <Pencil color={colors.text} size={20} />
             </IconButton>
           </>
@@ -449,6 +477,7 @@ function Score({
           onBeatTap={setEmptySpot}
           onTapMissed={() => setHint('Tap right on a note, or on the staff to add one')}
           marks={edits}
+          version={outputs.version}
         />
       )}
     </View>

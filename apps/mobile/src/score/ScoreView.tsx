@@ -9,6 +9,8 @@ import { colors, fonts, radius, space } from '@/theme';
 import { IconButton, ProgressBar, Segmented, Text } from '@/ui';
 
 import type { Edit, TappedBeat, TappedNote } from './edits';
+import { track } from '@/analytics';
+
 import { markScore, scoreMarks } from './loadTimer';
 import { prepareViewer, type ViewerFiles } from './prepareViewer';
 import {
@@ -61,10 +63,13 @@ export function ScoreView({
   onBeatTap,
   onTapMissed,
   marks,
+  version = 0,
   ref,
 }: {
   musicXml: string;
   hasTab: boolean;
+  /** Which score version this is (0: the transcription), for analytics. */
+  version?: number;
   /** Plays this recording in step with the score instead of the synthesized sound. */
   take?: Take | null;
   /** Edit mode: tapping a note reports it through `onNoteTap` (ADR-0011). */
@@ -135,7 +140,10 @@ export function ScoreView({
       markScore('takeCopied');
       setFiles(prepared);
     };
-    prepare().catch((e: unknown) => setError(String(e)));
+    prepare().catch((e: unknown) => {
+      track('score_view_failed', { error: errorKind(e) });
+      setError(String(e));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -158,6 +166,11 @@ export function ScoreView({
       case 'playerReady':
         markScore('playerReady');
         setPlayerReady(true);
+        track('score_viewed', {
+          instrument: hasTab ? 'guitar' : 'piano',
+          load_ms: scoreMarks().playerReady ?? null,
+          version,
+        });
         break;
       case 'timings':
         // One line per score opened: where the wait before Play went (docs/performance.md).
@@ -167,12 +180,16 @@ export function ScoreView({
         );
         break;
       case 'playing':
+        if (message.playing && !playing) {
+          track('playback_started', { source });
+        }
         setPlaying(message.playing);
         break;
       case 'position':
         setPosition({ currentMs: message.currentMs, endMs: message.endMs });
         break;
       case 'error':
+        track('score_view_failed', { error: errorKind(message.message) });
         setError(message.message);
         break;
       case 'noteTapped':
@@ -400,3 +417,10 @@ const styles = StyleSheet.create({
   },
   speedText: { fontFamily: fonts.monoBold, fontSize: 13 },
 });
+
+/** The kind of error, never its text (which can hold file names): "UnexpectedException". */
+function errorKind(error: unknown): string {
+  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  const kinds = text.match(/[A-Z][A-Za-z]*(Exception|Error)/g);
+  return kinds?.[kinds.length - 1] ?? 'Error';
+}

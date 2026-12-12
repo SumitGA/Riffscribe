@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 
+import { track } from '@/analytics';
+
 import { jobIdOf } from './index';
 
 // Notifications that arrive while the app is open still show as a banner.
@@ -31,9 +33,12 @@ export function usePushResponses() {
     };
     open(jobIdOf(launchedBy));
 
-    const tapped = Notifications.addNotificationResponseReceivedListener((response) =>
-      open(jobIdOf(response)),
-    );
+    const tapped = Notifications.addNotificationResponseReceivedListener((response) => {
+      if (jobIdOf(response)) {
+        track('push_opened', { kind: 'job_finished' });
+      }
+      open(jobIdOf(response));
+    });
     const received = Notifications.addNotificationReceivedListener(() => {
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['job'] });

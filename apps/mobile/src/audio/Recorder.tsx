@@ -25,10 +25,12 @@ const POLL_MS = 100;
 export function Recorder({
   onRecorded,
   onImport,
+  onStart,
   maxMs = MAX_RECORDING_MS,
 }: {
   onRecorded: (clip: AudioClip) => void;
   onImport: () => void;
+  onStart?: () => void;
   maxMs?: number;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +98,7 @@ export function Recorder({
     startedAt.current = Date.now();
     recorder.record({ forDuration: maxMs / 1000 });
     setRecording(true);
+    onStart?.();
   };
 
   return (
