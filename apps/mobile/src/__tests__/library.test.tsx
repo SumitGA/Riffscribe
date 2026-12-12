@@ -99,6 +99,8 @@ describe('Library', () => {
     await renderLibrary();
     expect(await screen.findByText('3 of 10 transcriptions')).toBeTruthy();
     expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'See a sample' }));
+    expect(router.push).toHaveBeenCalledWith('/sample');
   });
 
   it('shows the unlimited plan without a limit', async () => {

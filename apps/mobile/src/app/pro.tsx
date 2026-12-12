@@ -13,6 +13,7 @@ import {
   manageSubscription,
   type ProOption,
   proOptions,
+  redeemCode,
   restore,
   STORE_ACCOUNT,
   STORE_NAME,
@@ -264,6 +265,21 @@ export default function Pro() {
             disabled={busy}
             onPress={() => restoreMutation.mutate()}
           />
+          <Text variant="muted" style={styles.code}>
+            <Text
+              style={styles.link}
+              accessibilityRole="link"
+              onPress={() => {
+                track('redeem_code_opened', {});
+                redeemCode().catch((error: Error) =>
+                  Alert.alert('Couldn’t open code redemption', error.message),
+                );
+              }}
+            >
+              Have a code?
+            </Text>{' '}
+            After redeeming it in {STORE_NAME}, come back and tap Restore purchases.
+          </Text>
         </View>
       )}
     </SafeAreaView>
@@ -273,6 +289,7 @@ export default function Pro() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: space.xl, gap: space.xl },
+  code: { textAlign: 'center', lineHeight: 20 },
   hero: { gap: space.sm },
   benefits: { gap: space.lg },
   benefit: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },

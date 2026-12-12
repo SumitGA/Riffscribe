@@ -132,6 +132,22 @@ export async function restore(): Promise<void> {
   await Purchases.restorePurchases();
 }
 
+/**
+ * Promo and offer codes, made in App Store Connect or the Play Console: Apple's own redemption
+ * sheet on iOS, Google Play's redeem page on Android. A redeemed code arrives like a purchase
+ * (the store, RevenueCat, our webhook); Restore purchases syncs it straight away.
+ */
+export const REDEEM_URL = 'https://play.google.com/redeem';
+
+export async function redeemCode(): Promise<void> {
+  await ensureUser();
+  if (Platform.OS === 'ios') {
+    await Purchases.presentCodeRedemptionSheet();
+  } else {
+    await Linking.openURL(REDEEM_URL);
+  }
+}
+
 /** The store's own subscription settings, where the user changes or cancels. */
 export const MANAGE_URL =
   Platform.OS === 'ios'
