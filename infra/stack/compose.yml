@@ -19,6 +19,9 @@ x-app-env: &app-env
   AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set in .env}
   AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set in .env}
   LOG_FORMAT: json
+  # Product analytics (ADR-0017): PostHog's project token; empty sends nothing (staging).
+  POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
+  POSTHOG_HOST: ${POSTHOG_HOST:-https://eu.i.posthog.com}
 
 x-app-depends: &app-depends
   postgres: {condition: service_healthy}

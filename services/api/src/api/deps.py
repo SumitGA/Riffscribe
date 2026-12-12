@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from api.limits import Limiter
 from api.settings import ApiSettings
+from tabscribe_platform.analytics import Analytics, make_analytics
 from tabscribe_platform.db import make_engine, make_session_factory
 from tabscribe_platform.jobqueue import JobQueue, RedisJobQueue
 from tabscribe_platform.settings import Settings, get_settings
@@ -55,7 +56,13 @@ def get_limiter() -> Limiter:
     return Limiter(get_redis())
 
 
+@lru_cache
+def get_analytics() -> Analytics:
+    return make_analytics(get_settings())
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+AnalyticsDep = Annotated[Analytics, Depends(get_analytics)]
 ApiSettingsDep = Annotated[ApiSettings, Depends(get_api_settings)]
 SessionDep = Annotated[Session, Depends(get_session)]
 RedisDep = Annotated["redis.Redis", Depends(get_redis)]

@@ -12,6 +12,7 @@ from sqlalchemy import Engine
 
 from api.auth import AuthSettings, TokenVerifier, get_token_verifier, issue_dev_token
 from api.deps import (
+    get_analytics,
     get_api_settings,
     get_job_queue,
     get_limiter,
@@ -22,6 +23,7 @@ from api.deps import (
 from api.limits import Limiter
 from api.main import app
 from api.settings import ApiSettings
+from tabscribe_platform.analytics import NoAnalytics
 from tabscribe_platform.db import BillingEnvironment, make_session_factory
 from tabscribe_platform.jobqueue import RedisJobQueue
 from tabscribe_platform.storage import ObjectStore
@@ -58,6 +60,7 @@ def api(
         get_limiter: lambda: Limiter(redis_client, prefix=f"{key_prefix}:limits"),
         get_api_settings: lambda: LIMITS,
         get_token_verifier: lambda: TokenVerifier(AUTH),
+        get_analytics: NoAnalytics,  # tests that check analytics replace this
     }
     app.dependency_overrides.update(overrides)
     yield TestClient(app)

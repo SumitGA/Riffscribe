@@ -16,10 +16,13 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from api.billing import get_customers
+from api.deps import get_analytics, get_api_settings
 from api.main import app
 from api.revenuecat import RevenueCatError, StoreSubscription
+from tabscribe_platform.analytics import ServerEvent
 from tabscribe_platform.db import BillingEnvironment, BillingEvent, Plan, Subscription, User
 from tabscribe_platform.jobqueue import JobQueue, Priority, QueueName
+from testsupport.analytics import RecordingAnalytics
 from testsupport.api import LIMITS, NEW_JOB, WEBHOOK_SECRET, auth
 
 pytestmark = pytest.mark.integration
@@ -341,7 +344,6 @@ def test_deleting_the_account_removes_the_billing_records(
 
 
 def test_an_empty_secret_never_matches(api: TestClient, customers: FakeCustomers) -> None:
-    from api.deps import get_api_settings
     from api.settings import ApiSettings
 
     app.dependency_overrides[get_api_settings] = lambda: ApiSettings(revenuecat_webhook_secret="")
@@ -366,7 +368,6 @@ def test_another_entitlement_isnt_pro(
 def test_production_counts_test_purchases_only_for_the_review_account(
     api: TestClient, db: Engine, alice: str, customers: FakeCustomers
 ) -> None:
-    from api.deps import get_api_settings
 
     reviewer = f"{alice}-reviewer"
     production = LIMITS.model_copy(
@@ -386,3 +387,98 @@ def test_production_counts_test_purchases_only_for_the_review_account(
     # Even synced by the app, Alice's test purchase gives nothing on production.
     api.post("/me/billing/sync", headers=auth(alice))
     assert me(api, alice)["plan"] == "free"
+
+
+# Product analytics (ADR-0017): the "Share usage data" switch and the subscription events.
+
+PRODUCTION_PRO = replace(PRO_MONTHLY, environment=BillingEnvironment.PRODUCTION)
+
+
+@pytest.fixture
+def recorded(api: TestClient) -> Iterator[RecordingAnalytics]:
+    fake = RecordingAnalytics()
+    app.dependency_overrides[get_analytics] = lambda: fake
+    yield fake
+
+
+@pytest.fixture
+def production(api: TestClient) -> FakeCustomers:
+    """The production API: real purchases count."""
+    settings = LIMITS.model_copy(update={"billing_environment": BillingEnvironment.PRODUCTION})
+    app.dependency_overrides[get_api_settings] = lambda: settings
+    fake = FakeCustomers()
+    app.dependency_overrides[get_customers] = lambda: fake
+    return fake
+
+
+def test_usage_data_is_shared_until_switched_off(api: TestClient, alice: str) -> None:
+    assert me(api, alice)["share_usage_data"] is True
+    response = api.put("/me/usage-data", json={"share": False}, headers=auth(alice))
+    assert response.status_code == 204
+    assert me(api, alice)["share_usage_data"] is False
+    api.put("/me/usage-data", json={"share": True}, headers=auth(alice))
+    assert me(api, alice)["share_usage_data"] is True
+
+
+def test_a_real_purchase_and_its_refund_are_reported(
+    api: TestClient,
+    db: Engine,
+    alice: str,
+    production: FakeCustomers,
+    recorded: RecordingAnalytics,
+) -> None:
+    known_user(db, alice)
+    production.owned[alice] = [PRODUCTION_PRO]
+    assert send(api, alice, environment="PRODUCTION").json() == {"outcome": "synced"}
+    send(api, alice, type="CANCELLATION", environment="PRODUCTION", cancel_reason="UNSUBSCRIBE")
+    send(
+        api,
+        alice,
+        type="CANCELLATION",
+        environment="PRODUCTION",
+        cancel_reason="CUSTOMER_SUPPORT",
+    )
+    send(api, alice, type="BILLING_ISSUE", environment="PRODUCTION")  # not an analytics event
+
+    properties = {"store": "app_store", "product": "monthly", "environment": "production"}
+    assert recorded.sent == [
+        (alice, ServerEvent.SUBSCRIPTION_STARTED, properties),
+        (alice, ServerEvent.SUBSCRIPTION_CANCELLED, properties),
+        (alice, ServerEvent.SUBSCRIPTION_REFUNDED, properties),
+    ]
+
+
+def test_test_purchases_are_not_reported(
+    api: TestClient,
+    db: Engine,
+    alice: str,
+    production: FakeCustomers,
+    recorded: RecordingAnalytics,
+) -> None:
+    """Sandbox purchases are test traffic, even the review account's that count on production."""
+    reviewer = f"{alice}-reviewer"
+    settings = LIMITS.model_copy(
+        update={
+            "billing_environment": BillingEnvironment.PRODUCTION,
+            "billing_sandbox_user_ids": reviewer,
+        }
+    )
+    app.dependency_overrides[get_api_settings] = lambda: settings
+    known_user(db, reviewer)
+    production.owned[reviewer] = [PRO_MONTHLY]
+    assert send(api, reviewer).json() == {"outcome": "synced"}  # SANDBOX
+    assert recorded.sent == []
+
+
+def test_nothing_is_reported_for_a_user_who_opted_out(
+    api: TestClient,
+    db: Engine,
+    alice: str,
+    production: FakeCustomers,
+    recorded: RecordingAnalytics,
+) -> None:
+    known_user(db, alice)
+    api.put("/me/usage-data", json={"share": False}, headers=auth(alice))
+    production.owned[alice] = [PRODUCTION_PRO]
+    assert send(api, alice, environment="PRODUCTION").json() == {"outcome": "synced"}
+    assert recorded.sent == []

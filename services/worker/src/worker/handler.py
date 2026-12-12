@@ -36,6 +36,7 @@ from pipeline.stages.notation import Notation
 from pipeline.stages.quantize import QuantizedScore
 from pipeline.stages.tab import Tablature
 from pipeline.types import StageName
+from tabscribe_platform.analytics import Analytics, NoAnalytics, track
 from tabscribe_platform.db import (
     Job,
     JobStatus,
@@ -56,6 +57,7 @@ from tabscribe_platform.jobqueue import (
 from tabscribe_platform.observability import extract_trace, inject_trace, log_context
 from tabscribe_platform.storage import ObjectStore, job_prefix
 from worker.dedup import full_pipeline_version, result_cache_key
+from worker.job_events import job_event
 from worker.metrics import JOBS_FINISHED, STAGE_RUNS, STAGE_SECONDS
 from worker.notify import Notifier
 from worker.render import VersionRenderer
@@ -104,8 +106,10 @@ class StageWorker:
         *,
         heartbeat_s: float,
         stages: Callable[[], Sequence[Stage[Any]]] = default_stages,
+        analytics: Analytics | None = None,
     ) -> None:
         self._sessions = sessions
+        self._analytics = analytics or NoAnalytics()
         self._store = store
         self._queue = queue
         self._notifier = notifier
@@ -305,6 +309,9 @@ class StageWorker:
             JOBS_FINISHED.labels(JobStatus.SUCCEEDED).inc()
             logger.info("job succeeded")
             self._notifier.job_finished(message.user_id, message.job_id, JobStatus.SUCCEEDED)
+            with self._sessions() as session:
+                if (ended := self._load(session, message)) is not None:
+                    self._report(session, ended)
         return "skipped" if stage_result.status == "skipped" else "succeeded"
 
     @staticmethod
@@ -445,7 +452,16 @@ class StageWorker:
         JOBS_FINISHED.labels(JobStatus.FAILED).inc()
         logger.warning("job failed", extra={"error_code": job.error_code})
         self._notifier.job_finished(message.user_id, message.job_id, JobStatus.FAILED)
+        self._report(session, job)
         return "failed"
+
+    def _report(self, session: Session, job: Job) -> None:
+        """The analytics event for an ended job (ADR-0017); never raises."""
+        try:
+            if (event := job_event(session, job)) is not None:
+                track(session, self._analytics, job.user_id, *event)
+        except Exception:
+            logger.exception("job analytics not reported")
 
     def _delete_audio(self, user_id: str, job_id: str) -> None:
         """ADR-0009: once a job is over, its audio goes (the upload, the normalized copy and a

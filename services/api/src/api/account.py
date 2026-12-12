@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from api.auth import CurrentUserDep
 from api.billing import CustomersDep
 from api.deps import ApiSettingsDep, SessionDep, StoreDep
-from api.schemas import AcceptTermsRequest
+from api.schemas import AcceptTermsRequest, UsageDataRequest
 from tabscribe_platform.db import AdminAction, BillingEvent, User
 from tabscribe_platform.storage import user_prefix
 
@@ -60,6 +60,24 @@ def accept_terms(body: AcceptTermsRequest, user: CurrentUserDep, session: Sessio
     )
     session.commit()
     logger.info("terms accepted", extra={"terms_version": TERMS_VERSION})
+
+
+def shares_usage_data(session: Session, user_id: str) -> bool:
+    opted_out = session.scalar(select(User.analytics_opt_out).where(User.id == user_id))
+    return not opted_out
+
+
+@router.put("/usage-data", status_code=status.HTTP_204_NO_CONTENT)
+def set_usage_data(body: UsageDataRequest, user: CurrentUserDep, session: SessionDep) -> None:
+    """ "Share usage data" in Account (ADR-0017). Off stops the server's analytics events for
+    this user; the app stops its own."""
+    session.execute(
+        insert(User)
+        .values(id=user.id, analytics_opt_out=not body.share)
+        .on_conflict_do_update(index_elements=[User.id], set_={"analytics_opt_out": not body.share})
+    )
+    session.commit()
+    logger.info("usage data sharing set", extra={"share": body.share})
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)

@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -110,6 +111,8 @@ class User(Base):
     plan: Mapped[Plan] = mapped_column(_enum(Plan), default=Plan.FREE, server_default="free")
     plan_changed_at: Mapped[datetime | None]
     plan_changed_by: Mapped[str | None] = mapped_column(String(128))  # the admin's user ID
+    # "Share usage data" switched off in the app: no product analytics, app or server (ADR-0017).
+    analytics_opt_out: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class BillingEnvironment(StrEnum):
