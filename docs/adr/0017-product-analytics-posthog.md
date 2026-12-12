@@ -49,9 +49,14 @@ Considered and rejected:
 ### Privacy
 
 - PostHog's "Discard client IP data" is on; session replay is off.
-- **Opt-out**: a "Share usage data" switch in Account, stored on the user
-  (`users.analytics_opt_out`), so the server's events respect it too. The app stops sending
-  as soon as it is switched off.
+- **The app asks first** (decided 2026-12-12): "Help improve Riffscribe?", once, on the
+  Library after the welcome guide, with "Share usage data" and "No thanks". Before a yes the
+  app has no PostHog client, so nothing is stored on the phone or sent. In the EU and UK an
+  analytics identifier on the phone needs consent; asking everyone is simpler and more honest
+  than guessing the country. The answer is saved on the phone and on the server
+  (`users.analytics_opt_out`), and can be changed in Account ("Share usage data"). A no also
+  stops the server's events for that user. The server's events need no phone storage, so
+  until someone says no they are covered by the privacy policy.
 - **Deleting an account deletes the person and their events in PostHog** (its bulk delete
   API, with a personal API key kept in the server's `.env`). PostHog removes events in the
   background, within a few days; a failure returns 502 so the app retries, as for Clerk.
@@ -74,7 +79,8 @@ Considered and rejected:
 2. Server: the sender, the opt-out column (migration), events from the worker and the billing
    webhook. A server release.
 3. App: the library, identify and reset on sign-in and sign-out, screen tracking, the events,
-   the opt-out switch. An over-the-air update for both platforms (TD-43), after step 4.
+   the consent prompt and the Account switch. An over-the-air update for both platforms
+   (TD-43), after step 4.
 4. Legal: privacy policy, App Store privacy label, Play Data safety.
 5. PostHog: dashboards (activation funnel, retention, screens and features, performance,
    revenue funnel) and a survey for people who leave the upload screen without uploading.

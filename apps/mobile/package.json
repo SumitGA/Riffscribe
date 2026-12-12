@@ -29,6 +29,7 @@
     "expo-updates": "~57.0.25",
     "lucide-react-native": "^1.53.0",
     "openapi-fetch": "^0.17.0",
+    "posthog-react-native": "^5.2.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",

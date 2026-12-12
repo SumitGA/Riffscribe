@@ -83,6 +83,9 @@ export function createApi({ baseUrl, getToken, fetch }: ApiOptions) {
 
   return {
     me: () => unwrap(client.GET('/me')),
+    /** "Share usage data" (ADR-0017): off also stops the server's analytics for this user. */
+    setUsageData: async (share: boolean): Promise<void> =>
+      ok(await client.PUT('/me/usage-data', { body: { share } })),
     /** Accepts the terms of use shown to the user (needed before the first upload). */
     acceptTerms: async (version: string): Promise<void> =>
       ok(await client.PUT('/me/terms', { body: { version } })),

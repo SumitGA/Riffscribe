@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { track } from '@/analytics';
 import { useApi } from '@/api/provider';
 import {
   billingAvailable,
@@ -62,6 +63,18 @@ export default function Pro() {
     staleTime: 5 * 60 * 1000,
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useEffect(() => {
+    track('paywall_viewed', {
+      from:
+        reason === 'limit' || reason === 'length'
+          ? 'quota'
+          : reason === 'account'
+            ? 'account'
+            : 'other',
+    });
+    // Once per visit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const chosen =
     options.data?.find((o) => o.id === selectedId) ??
     options.data?.find((o) => o.period === 'year') ??
@@ -76,9 +89,13 @@ export default function Pro() {
 
   const purchase = useMutation({
     mutationFn: async (option: ProOption) => {
+      const product = option.period === 'year' ? 'yearly' : 'monthly';
+      track('purchase_started', { product });
       if (!(await buy(option))) {
+        track('purchase_cancelled', { product });
         return null; // cancelled in the store's sheet
       }
+      track('purchase_completed', { product });
       return refreshPlan();
     },
     onSuccess: (updated) => {
@@ -95,7 +112,14 @@ export default function Pro() {
       }
       router.back();
     },
-    onError: (error) => Alert.alert('The purchase didn’t go through', error.message),
+    onError: (error, option) => {
+      const code = (error as { code?: unknown }).code;
+      track('purchase_failed', {
+        product: option.period === 'year' ? 'yearly' : 'monthly',
+        error: typeof code === 'string' || typeof code === 'number' ? String(code) : error.name,
+      });
+      Alert.alert('The purchase didn’t go through', error.message);
+    },
   });
 
   const restoreMutation = useMutation({
@@ -104,6 +128,7 @@ export default function Pro() {
       return refreshPlan();
     },
     onSuccess: (updated) => {
+      track('restore_tapped', { found: updated.plan !== 'free' });
       if (updated.plan === 'free') {
         Alert.alert(
           'Nothing to restore',

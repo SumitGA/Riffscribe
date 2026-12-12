@@ -6,6 +6,7 @@ import { X } from 'lucide-react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
+import { AnalyticsRoot } from '@/analytics/AnalyticsRoot';
 import { ApiProvider } from '@/api/provider';
 import { startBilling } from '@/billing';
 import { UpdateBanner } from '@/updates/UpdateBanner';
@@ -59,54 +60,57 @@ function Screens() {
     return null; // the splash screen stays up until the session and fonts are ready
   }
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.text,
-        headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
-        headerTitleAlign: 'center',
-        headerShadowVisible: false,
-        headerBackButtonDisplayMode: 'minimal',
-        contentStyle: { backgroundColor: colors.background },
-      }}
-    >
-      <Stack.Protected guard={!!isSignedIn}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="new"
-          options={{
-            headerTitle: 'New take',
-            presentation: 'fullScreenModal',
-            // A full-screen modal has no back button of its own.
-            headerLeft: () => (
-              <IconButton label="Close" onPress={() => router.back()}>
-                <X color={colors.text} size={22} />
-              </IconButton>
-            ),
-          }}
-        />
-        <Stack.Screen name="jobs/[id]" options={{ headerTitle: '' }} />
-        <Stack.Screen name="acknowledgements" options={{ headerTitle: 'Acknowledgements' }} />
-        <Stack.Screen
-          name="pro"
-          options={{
-            headerTitle: '',
-            presentation: 'modal',
-            headerLeft: () => (
-              <IconButton label="Close" onPress={() => router.back()}>
-                <X color={colors.text} size={22} />
-              </IconButton>
-            ),
-          }}
-        />
-        <Stack.Screen
-          name="welcome"
-          options={{ headerShown: false, presentation: 'fullScreenModal' }}
-        />
-      </Stack.Protected>
-      <Stack.Protected guard={!isSignedIn}>
-        <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <AnalyticsRoot userId={isSignedIn ? (userId ?? null) : null} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.text,
+          headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
+          headerTitleAlign: 'center',
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Protected guard={!!isSignedIn}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="new"
+            options={{
+              headerTitle: 'New take',
+              presentation: 'fullScreenModal',
+              // A full-screen modal has no back button of its own.
+              headerLeft: () => (
+                <IconButton label="Close" onPress={() => router.back()}>
+                  <X color={colors.text} size={22} />
+                </IconButton>
+              ),
+            }}
+          />
+          <Stack.Screen name="jobs/[id]" options={{ headerTitle: '' }} />
+          <Stack.Screen name="acknowledgements" options={{ headerTitle: 'Acknowledgements' }} />
+          <Stack.Screen
+            name="pro"
+            options={{
+              headerTitle: '',
+              presentation: 'modal',
+              headerLeft: () => (
+                <IconButton label="Close" onPress={() => router.back()}>
+                  <X color={colors.text} size={22} />
+                </IconButton>
+              ),
+            }}
+          />
+          <Stack.Screen
+            name="welcome"
+            options={{ headerShown: false, presentation: 'fullScreenModal' }}
+          />
+        </Stack.Protected>
+        <Stack.Protected guard={!isSignedIn}>
+          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+        </Stack.Protected>
+      </Stack>
+    </>
   );
 }

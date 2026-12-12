@@ -14,7 +14,8 @@ labels still describe it.
 - Never sent: email, name, song or take titles, file names, audio, score content, push tokens,
   IP addresses (discarded by the project setting), store receipts.
 - Durations are seconds (`_s`) or milliseconds (`_ms`) as named; sizes are bytes.
-- A user who turns off "Share usage data" sends nothing more, from the app or the server.
+- The app sends nothing until the user answers "Share usage data" with a yes (asked once, on
+  the Library); a no, then or later in Account, also stops the server's events for that user.
 - Only production sends: no key is set in development builds, staging or local runs.
 
 ## Every event
@@ -57,7 +58,7 @@ These properties come with every app event (set by the library or at start-up): 
 
 | Event | Properties | Sent by |
 |---|---|---|
-| `score_viewed` | `instrument`, `load_ms` (viewer start to score drawn), `first_view` (bool), `version` | app |
+| `score_viewed` | `instrument`, `load_ms` (score screen opened to Play ready), `version` | app |
 | `score_view_failed` | `error` (error class, no message text) | app |
 | `playback_started` | `source` (`recording`, `synth`) | app |
 | `edit_started` | | app |
@@ -83,7 +84,6 @@ These properties come with every app event (set by the library or at start-up): 
 | Event | Properties | Sent by |
 |---|---|---|
 | `analytics_opted_out` | | app (sent once, before sending stops) |
-| `account_deleted` | | app |
 
 ## Dashboards in PostHog
 

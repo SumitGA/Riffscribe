@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Link, router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
+import { useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { analyticsAvailable, track, usageDataChoice } from '@/analytics';
+import { chooseUsageData } from '@/analytics/AnalyticsRoot';
 import { useApi } from '@/api/provider';
 import { forgetAllTakes } from '@/audio/takes';
 import {
@@ -64,6 +67,17 @@ export default function Account() {
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ['push'] }),
   });
 
+  // "Share usage data" (ADR-0017): this phone's answer where the build has analytics, else the
+  // server's (which also covers its own events).
+  const [sharing, setSharing] = useState(() =>
+    analyticsAvailable() ? usageDataChoice() === 'granted' : null,
+  );
+  const shareUsageData = sharing ?? me.data?.share_usage_data ?? false;
+  const onShareUsageData = (share: boolean) => {
+    setSharing(share);
+    void chooseUsageData(api, share);
+  };
+
   // Deleting the account (a store requirement): everything on the server, then this phone's
   // copies of the recordings, then sign out. Safe to repeat if Clerk couldn't be reached.
   const deleteAccount = useMutation({
@@ -99,13 +113,15 @@ export default function Account() {
       await api.syncBilling().catch(() => {});
       return queryClient.fetchQuery({ queryKey: ['me'], queryFn: api.me, staleTime: 0 });
     },
-    onSuccess: (updated) =>
+    onSuccess: (updated) => {
+      track('restore_tapped', { found: updated.plan_source === 'store' });
       Alert.alert(
         updated.plan_source === 'store' ? 'Pro restored' : 'Nothing to restore',
         updated.plan_source === 'store'
           ? 'Your subscription is on this account again.'
           : `No active Riffscribe Pro subscription was found for this ${STORE_ACCOUNT}.`,
-      ),
+      );
+    },
     onError: (error) => Alert.alert('Couldn’t restore purchases', error.message),
   });
 
@@ -166,7 +182,12 @@ export default function Account() {
               {subscriptionLine(me.data)}
             </Text>
           )}
-          {canUpgrade && <Button title="Upgrade to Pro" onPress={() => router.push('/pro')} />}
+          {canUpgrade && (
+            <Button
+              title="Upgrade to Pro"
+              onPress={() => router.push({ pathname: '/pro', params: { reason: 'account' } })}
+            />
+          )}
           {fromStore && subscription?.store !== 'promotional' && (
             <Button
               title="Manage subscription"
@@ -194,6 +215,9 @@ export default function Account() {
               )}
             </Row>
           )}
+          <Row label="Share usage data">
+            <Toggle label="Share usage data" value={shareUsageData} onChange={onShareUsageData} />
+          </Row>
           {billingAvailable() && (
             <Pressable
               accessibilityRole="button"

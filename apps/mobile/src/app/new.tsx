@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { router } from 'expo-router';
 import { ArrowRight, ChevronDown, FileAudio, Pause, Play } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { track } from '@/analytics';
 import { ApiError, type Instrument, type Me, type Tuning } from '@/api/client';
 import { useApi } from '@/api/provider';
 import { type AudioClip, formatDuration, formatSize } from '@/audio/clip';
@@ -68,6 +69,12 @@ export default function NewTake() {
     setPickError(null);
     const result = await pickAudioFile();
     if (result.kind === 'picked') {
+      track('file_picked', {
+        instrument,
+        format: result.clip.name.split('.').pop()?.toLowerCase() ?? 'unknown',
+        duration_s: result.clip.durationMs === undefined ? null : result.clip.durationMs / 1000,
+        size_bytes: result.clip.sizeBytes,
+      });
       setClip(result.clip);
     } else if (result.kind === 'unsupported') {
       setPickError(`${result.name} isn't a supported audio file (M4A, MP3, WAV, FLAC, OGG, AAC).`);
@@ -111,7 +118,18 @@ export default function NewTake() {
           </View>
         )}
       </View>
-      <Recorder onRecorded={setClip} onImport={importFile} maxMs={maxClipSeconds(me.data) * 1000} />
+      <Recorder
+        onRecorded={(recorded) => {
+          track('recording_finished', {
+            instrument,
+            duration_s: Math.round((recorded.durationMs ?? 0) / 100) / 10,
+          });
+          setClip(recorded);
+        }}
+        onStart={() => track('recording_started', { instrument })}
+        onImport={importFile}
+        maxMs={maxClipSeconds(me.data) * 1000}
+      />
       {pickError && <Text style={styles.error}>{pickError}</Text>}
 
       <OptionSheet
@@ -191,6 +209,7 @@ function Review({
   const acceptTerms = useMutation({
     mutationFn: () => api.acceptTerms(me.data!.terms_version),
     onSuccess: () => {
+      track('terms_accepted', { terms_version: me.data!.terms_version });
       setTermsOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       transcribe.mutate();
@@ -207,12 +226,32 @@ function Review({
         setStep,
       ),
     onSuccess: (job) => {
+      track('job_submitted', {
+        instrument,
+        duration_s: clip.durationMs === undefined ? null : clip.durationMs / 1000,
+        plan: me.data?.plan ?? 'unknown',
+      });
       void keepTake(job.id, clip.uri); // so the score can play the real recording on this phone
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       router.replace({ pathname: '/jobs/[id]', params: { id: job.id } });
       // The moment a "score ready" notification helps: ask (once) to send one.
       void askForPushOnce(api);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && (error.status === 429 || error.status === 413)) {
+        return; // a plan limit, reported as quota_reached below
+      }
+      track('upload_failed', {
+        reason:
+          error instanceof ApiError
+            ? error.status >= 500
+              ? 'server'
+              : 'other'
+            : error instanceof TypeError
+              ? 'network'
+              : 'other',
+      });
     },
   });
 
@@ -233,6 +272,17 @@ function Review({
       ? Math.max(0, monthlyLimit(me.data) - me.data.jobs_this_month)
       : undefined;
   const block = limitReached(me.data, clip, transcribe.error);
+  const blockReason = block?.reason;
+  useEffect(() => {
+    if (blockReason) {
+      track('quota_reached', {
+        plan: me.data?.plan ?? 'unknown',
+        limit: blockReason === 'limit' ? 'monthly' : 'duration',
+      });
+    }
+    // Once per limit shown, not on every refetch of the plan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blockReason]);
   const offerPro = block !== null && me.data?.plan === 'free' && billingAvailable();
 
   return (

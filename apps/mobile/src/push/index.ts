@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { track } from '@/analytics';
 import type { Api } from '@/api/client';
 
 /** Where this install's push token is kept, so sign-out can unregister it. */
@@ -52,7 +53,10 @@ export async function pushState(): Promise<PushState> {
  * Asks for permission if needed, then registers this device with the API so the worker can
  * notify it. Returns what happened; never throws for "no" or "not available".
  */
-export async function enablePush(api: Pick<Api, 'registerPushToken'>): Promise<PushState> {
+export async function enablePush(
+  api: Pick<Api, 'registerPushToken'>,
+  askedFrom: string = 'account',
+): Promise<PushState> {
   const id = projectId();
   if (!Device.isDevice || !id) {
     return 'unavailable';
@@ -66,6 +70,10 @@ export async function enablePush(api: Pick<Api, 'registerPushToken'>): Promise<P
   let { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') {
     ({ status } = await Notifications.requestPermissionsAsync());
+    track('notification_permission', {
+      status: status === 'granted' ? 'granted' : 'denied',
+      asked_from: askedFrom,
+    });
   }
   if (status !== 'granted') {
     return 'denied';
@@ -169,7 +177,7 @@ export async function askForPushOnce(api: Pick<Api, 'registerPushToken'>): Promi
       return;
     }
     await setItemAsync(ASKED_KEY, 'yes');
-    await enablePush(api);
+    await enablePush(api, 'new_take');
   } catch (error) {
     // Registration failed (network, Expo, Firebase); the Account screen can try again and shows
     // the error there.
