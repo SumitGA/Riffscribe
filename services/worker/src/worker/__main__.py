@@ -12,6 +12,7 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from prometheus_client import start_http_server
 
+from tabscribe_platform.analytics import make_analytics
 from tabscribe_platform.db import make_engine, make_session_factory
 from tabscribe_platform.jobqueue import JobQueue, RedisJobQueue
 from tabscribe_platform.observability import configure_logging, configure_tracing
@@ -59,6 +60,7 @@ def main() -> None:
         notifier,
         # Three heartbeats per timeout: one can be late without losing the message.
         heartbeat_s=settings.queue_visibility_timeout_s / 3,
+        analytics=make_analytics(settings),
     )
 
     stop = threading.Event()

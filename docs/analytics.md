@@ -50,8 +50,8 @@ These properties come with every app event (set by the library or at start-up): 
 | `job_submitted` | `instrument`, `duration_s`, `plan` | app |
 | `quota_reached` | `plan`, `limit` (`monthly`, `duration`, `size`) | app |
 | `progress_left` | `stage` (the stage running when the user left the progress screen) | app |
-| `transcription_completed` | `instrument`, `duration_s` (audio), `total_s`, `queued_s`, one `<stage>_s` per stage, `cached` (bool), `pipeline_version` | server (worker) |
-| `transcription_failed` | `instrument`, `stage`, `error_code`, `retryable` (bool) | server (worker) |
+| `transcription_completed` | `instrument`, `total_s` (submitted to finished), `queued_s` (submitted to first stage started), one `<stage>_s` per stage, `cached` (bool), `pipeline_version` | server (worker) |
+| `transcription_failed` | `instrument`, `stage`, `error_code` | server (worker) |
 
 ## Using a score
 
@@ -76,7 +76,7 @@ These properties come with every app event (set by the library or at start-up): 
 | `purchase_cancelled` | `product` | app |
 | `purchase_failed` | `product`, `error` (RevenueCat error code) | app |
 | `restore_tapped` | `found` (bool) | app |
-| `subscription_started`, `subscription_renewed`, `subscription_cancelled`, `subscription_expired`, `subscription_refunded` | `store` (`app_store`, `play_store`, `promotional`), `product`, `environment` (production only is sent) | server (billing webhook) |
+| `subscription_started`, `subscription_renewed`, `subscription_cancelled`, `subscription_expired`, `subscription_refunded` | `store` (`app_store`, `play_store`, `promotional`), `product` (`monthly`, `yearly`, `other`), `environment` (always `production`: sandbox purchases are not sent) | server (billing webhook) |
 
 ## Account
 

@@ -82,6 +82,7 @@ def me(
         jobs_per_month=plan.limits.jobs_per_month or limits.free_jobs_per_month,
         terms_version=account.TERMS_VERSION,
         terms_accepted=account.terms_accepted(session, user.id),
+        share_usage_data=account.shares_usage_data(session, user.id),
     )
 
 

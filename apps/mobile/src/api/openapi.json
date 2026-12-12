@@ -596,6 +596,46 @@
         ]
       }
     },
+    "/me/usage-data": {
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Set Usage Data",
+        "description": "\"Share usage data\" in Account (ADR-0017). Off stops the server's analytics events for\nthis user; the app stops its own.",
+        "operationId": "set_usage_data_me_usage_data_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsageDataRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/me": {
       "get": {
         "summary": "Me",
@@ -1195,6 +1235,11 @@
           "terms_accepted": {
             "type": "boolean",
             "title": "Terms Accepted"
+          },
+          "share_usage_data": {
+            "type": "boolean",
+            "title": "Share Usage Data",
+            "default": true
           }
         },
         "type": "object",
@@ -1467,6 +1512,19 @@
           "drop_d"
         ],
         "title": "Tuning"
+      },
+      "UsageDataRequest": {
+        "properties": {
+          "share": {
+            "type": "boolean",
+            "title": "Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "share"
+        ],
+        "title": "UsageDataRequest"
       },
       "ValidationError": {
         "properties": {

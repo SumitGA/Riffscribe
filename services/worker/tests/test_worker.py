@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 import pipeline.runner
 import worker.handler
 from pipeline.runner import RunResult
+from tabscribe_platform.analytics import ServerEvent
 from tabscribe_platform.db import (
     Job,
     JobStatus,
@@ -39,6 +40,7 @@ from tabscribe_platform.jobqueue import (
 )
 from tabscribe_platform.observability import JsonFormatter, inject_trace
 from tabscribe_platform.storage import ObjectStore, job_key, job_prefix
+from testsupport.analytics import RecordingAnalytics
 from worker.handler import INTERNAL_ERROR_MESSAGE, StageWorker
 from worker.settings import WorkerSettings
 
@@ -596,3 +598,76 @@ def test_a_render_message_for_a_finished_version_is_dropped(
     queue.enqueue(QueueName.CPU, replay)  # a duplicate delivery
     assert drain(stage_worker, queue) == 1
     assert version(db, job_id, 1).musicxml_key == rendered.musicxml_key
+
+
+# Product analytics (ADR-0017): one event when a job ends, unless the user opted out.
+
+
+@pytest.fixture
+def recorded() -> RecordingAnalytics:
+    return RecordingAnalytics()
+
+
+@pytest.fixture
+def reporting_worker(
+    db: Engine,
+    object_store: ObjectStore,
+    queue: RedisJobQueue,
+    notifier: RecordingNotifier,
+    recorded: RecordingAnalytics,
+) -> StageWorker:
+    return StageWorker(
+        make_session_factory(db), object_store, queue, notifier, heartbeat_s=20, analytics=recorded
+    )
+
+
+def test_a_finished_job_reports_its_stage_timings(
+    reporting_worker: StageWorker,
+    queue: RedisJobQueue,
+    submit_job: SubmitJob,
+    recorded: RecordingAnalytics,
+    s3_user: str,
+) -> None:
+    submit_job()
+    drain(reporting_worker, queue)
+
+    [(user_id, event, properties)] = recorded.sent
+    assert (user_id, event) == (s3_user, ServerEvent.TRANSCRIPTION_COMPLETED)
+    assert properties["instrument"] == "guitar"
+    assert properties["cached"] is False and properties["pipeline_version"]
+    for stage in ("normalize", "separate", "transcribe", "quantize", "notation", "tab"):
+        assert isinstance(properties[f"{stage}_s"], float)
+
+
+def test_a_failed_job_reports_where_it_failed(
+    reporting_worker: StageWorker,
+    queue: RedisJobQueue,
+    submit_job: SubmitJob,
+    recorded: RecordingAnalytics,
+) -> None:
+    submit_job(b"this is not audio")
+    drain(reporting_worker, queue)
+
+    [(_, event, properties)] = recorded.sent
+    assert event is ServerEvent.TRANSCRIPTION_FAILED
+    assert properties == {
+        "instrument": "guitar",
+        "stage": "normalize",
+        "error_code": "invalid_input",
+    }
+
+
+def test_nothing_is_reported_for_a_user_who_opted_out(
+    reporting_worker: StageWorker,
+    queue: RedisJobQueue,
+    submit_job: SubmitJob,
+    recorded: RecordingAnalytics,
+    db: Engine,
+    s3_user: str,
+) -> None:
+    with Session(db) as session:
+        session.add(User(id=s3_user, analytics_opt_out=True))
+        session.commit()
+    submit_job()
+    drain(reporting_worker, queue)
+    assert recorded.sent == []

@@ -183,7 +183,10 @@ def test_a_server_that_never_answers_costs_seconds_and_is_logged(
 
         def accept() -> None:
             for _ in range(3):
-                accepted.append(server.accept()[0])
+                try:
+                    accepted.append(server.accept()[0])
+                except OSError:  # the test closed the server
+                    return
 
         threading.Thread(target=accept, daemon=True).start()
         store = _offline_store(monkeypatch, f"http://127.0.0.1:{server.getsockname()[1]}")
@@ -234,7 +237,10 @@ def test_after_an_idle_spell_a_forgotten_connection_is_not_reused(
 
         def accept() -> None:
             for number in range(5):
-                conn, _ = server.accept()
+                try:
+                    conn, _ = server.accept()
+                except OSError:  # the test closed the server
+                    return
                 threading.Thread(target=serve, args=(conn, number), daemon=True).start()
 
         threading.Thread(target=accept, daemon=True).start()
