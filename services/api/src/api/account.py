@@ -113,6 +113,21 @@ def delete_account(
                 "your data is deleted, but removing your purchase history failed; try again",
             ) from exc
 
+    if settings.posthog_personal_api_key is not None:  # usage analytics (ADR-0017)
+        try:
+            delete_posthog_person(
+                user.id,
+                host=settings.posthog_app_host,
+                project_id=settings.posthog_project_id,
+                key=settings.posthog_personal_api_key.get_secret_value(),
+            )
+        except Exception as exc:
+            logger.exception("could not delete the PostHog person")
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY,
+                "your data is deleted, but removing your usage data failed; try again",
+            ) from exc
+
     if settings.clerk_secret_key is None:  # local runs and tests: no Clerk account to delete
         return
     try:
@@ -124,6 +139,27 @@ def delete_account(
             "your data is deleted, but signing you out of Riffscribe for good failed; try again",
         ) from exc
     logger.info("account deleted")
+
+
+def delete_posthog_person(user_id: str, *, host: str, project_id: str, key: str) -> None:
+    """PostHog's bulk delete: the person with this distinct ID (our user ID) and their events.
+    PostHog queues it (events go within days); a person PostHog never saw counts as done."""
+    if not project_id:
+        raise ValueError("POSTHOG_PROJECT_ID is not set")
+    request = urllib.request.Request(
+        f"{host.rstrip('/')}/api/projects/{project_id}/persons/bulk_delete/",
+        method="POST",
+        data=json.dumps({"distinct_ids": [user_id], "delete_events": True}).encode(),
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+        },
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        body = json.loads(response.read() or b"{}")
+    if isinstance(body, dict) and body.get("deletion_errors"):
+        raise RuntimeError(f"PostHog could not delete: {body['deletion_errors']}")
 
 
 def delete_clerk_user(user_id: str, secret_key: str) -> None:

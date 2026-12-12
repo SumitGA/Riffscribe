@@ -148,3 +148,57 @@ def test_uploading_needs_the_current_terms_accepted(
         api.put("/me/terms", json={"version": TERMS_VERSION}, headers=auth(alice)).status_code
         == 204
     )
+
+
+def test_the_usage_data_is_deleted_too_and_a_failure_can_be_retried(
+    api: TestClient, alice: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app.dependency_overrides[get_api_settings] = lambda: LIMITS.model_copy(
+        update={"posthog_personal_api_key": SecretStr("phx_test"), "posthog_project_id": "42"}
+    )
+    calls: list[tuple[str, str, str]] = []
+
+    def failing(user_id: str, *, host: str, project_id: str, key: str) -> None:
+        calls.append((user_id, project_id, key))
+        raise OSError("posthog unreachable")
+
+    monkeypatch.setattr(account_module, "delete_posthog_person", failing)
+    first = api.delete("/me", headers=auth(alice))
+    assert first.status_code == 502 and "usage data" in first.json()["detail"]
+
+    def ok(user_id: str, *, host: str, project_id: str, key: str) -> None:
+        calls.append((user_id, project_id, key))
+
+    monkeypatch.setattr(account_module, "delete_posthog_person", ok)
+    assert api.delete("/me", headers=auth(alice)).status_code == 204
+    assert calls == [(alice, "42", "phx_test")] * 2
+
+
+def test_the_posthog_call_deletes_the_person_and_their_events(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[urllib.request.Request] = []
+
+    class Response:
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+        def read(self) -> bytes:
+            return b'{"persons_queued_for_deletion": 1, "deletion_errors": []}'
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> Response:
+        sent.append(request)
+        return Response()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    account_module.delete_posthog_person(
+        "user_1", host="https://eu.posthog.com/", project_id="42", key="phx_test"
+    )
+    [request] = sent
+    assert request.full_url == "https://eu.posthog.com/api/projects/42/persons/bulk_delete/"
+    assert request.get_method() == "POST"
+    assert request.get_header("Authorization") == "Bearer phx_test"
+    assert request.data == b'{"distinct_ids": ["user_1"], "delete_events": true}'
