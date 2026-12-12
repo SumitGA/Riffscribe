@@ -46,9 +46,19 @@ class ApiSettings(BaseSettings):
     revenuecat_entitlement: str = "riffscribe_pro"
     # Who may use the admin section (/admin): Clerk user IDs, comma-separated. Empty: nobody.
     admin_user_ids: str = ""
+    # Deleting an account deletes the user's analytics in PostHog too (ADR-0017, the privacy
+    # policy). A personal API key (phx_..., secret) with write access to persons, the project's
+    # numeric ID, and PostHog's app host (not the ingestion host). Key unset: skipped.
+    posthog_personal_api_key: SecretStr | None = None
+    posthog_project_id: str = ""
+    posthog_app_host: str = "https://eu.posthog.com"
 
     @field_validator(
-        "clerk_secret_key", "revenuecat_secret_api_key", "revenuecat_webhook_secret", mode="before"
+        "clerk_secret_key",
+        "revenuecat_secret_api_key",
+        "revenuecat_webhook_secret",
+        "posthog_personal_api_key",
+        mode="before",
     )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:

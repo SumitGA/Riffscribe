@@ -95,11 +95,12 @@ Acknowledgements). iPad screenshots aren't needed (`supportsTablet` is false).
 
 ## App Privacy (nutrition label)
 
-**Tracking**: No. We don't link data with other companies' data for advertising, and there's
-no advertising ID or third-party analytics.
+**Tracking**: No. We don't link data with other companies' data for advertising and there's no
+advertising ID. Product analytics (PostHog, ADR-0017) are first-party use of our own app's
+data, which Apple doesn't count as tracking, so no App Tracking Transparency prompt.
 
 Data types collected, all **linked to the user** (they belong to the account), **not used
-for tracking**, purpose **App Functionality** only:
+for tracking**, purpose **App Functionality** unless the table says otherwise:
 
 | Apple category | Data type | What it is |
 |---|---|---|
@@ -107,12 +108,14 @@ for tracking**, purpose **App Functionality** only:
 | Contact Info | Email Address | The sign-in email (or Apple relay address) |
 | User Content | Audio Data | The recording the user uploads, deleted after transcription |
 | User Content | Other User Content | Transcriptions, edits and their versions |
-| Identifiers | User ID | The account ID (Clerk) that scopes every record |
-| Usage Data | Product Interaction | Transcriptions this month, for the free limit |
-| Diagnostics | Other Diagnostic Data | Server error logs tied to a transcription |
+| Identifiers | User ID | The account ID (Clerk) that scopes every record; also Analytics |
+| Purchases | Purchase History | Pro subscriptions, through RevenueCat |
+| Usage Data | Product Interaction | Transcriptions this month, for the free limit; screens and features used (Analytics) |
+| Diagnostics | Performance Data | Load times in the app (Analytics) |
+| Diagnostics | Other Diagnostic Data | Server error logs tied to a transcription; errors in the app (also Analytics) |
 
 Not collected: location, contacts, photos or videos, browsing or search history, health,
-financial info, purchases (none yet; update with subscriptions), sensitive info, device ID
+financial info other than purchase history, sensitive info, device ID
 (the push token isn't a device identifier in Apple's definition).
 
 ## Export compliance

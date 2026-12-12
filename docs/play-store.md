@@ -91,7 +91,8 @@ policy). Not designed for families.
 | Users can request data deletion? | Yes: in the app, and https://riffscribe.sumitgautam.tech/delete-account |
 
 Data types (all **collected, not shared**; the processors we use, Clerk, Cloudflare,
-Google/Expo push, count as service providers, which Play doesn't treat as sharing):
+Google/Expo push, RevenueCat and PostHog, count as service providers, which Play doesn't treat
+as sharing):
 
 | Data type | Collected | Required? | Purpose | Ephemeral? |
 |---|---|---|---|---|
@@ -100,7 +101,9 @@ Google/Expo push, count as service providers, which Play doesn't treat as sharin
 | Audio: Voice or sound recordings | Yes (the recording you upload) | Required | App functionality | No (deleted after transcription, but stored until then) |
 | App activity: Other user-generated content | Yes (transcriptions, edits) | Required | App functionality | No |
 | App activity: Other actions | Yes (transcriptions this month, for the free limit) | Required | App functionality | No |
-| App info and performance: Diagnostics | Yes (server error logs tied to a transcription) | Required | App functionality | No |
+| App activity: App interactions | Yes (screens and features used, ADR-0017) | Optional (Account > Share usage data) | Analytics | No |
+| App info and performance: Diagnostics | Yes (server error logs tied to a transcription; load times and errors in the app) | Required | App functionality, Analytics | No |
+| Financial info: Purchase history | Yes (Pro subscriptions, through RevenueCat) | Optional (only if the user subscribes) | App functionality | No |
 | Device or other IDs | Yes (notification token) | Optional (only if notifications are allowed) | App functionality | No |
 
 Not collected: location, contacts, photos, files outside the recording, health, financial info,

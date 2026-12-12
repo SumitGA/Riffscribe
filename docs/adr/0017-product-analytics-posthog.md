@@ -52,6 +52,9 @@ Considered and rejected:
 - **Opt-out**: a "Share usage data" switch in Account, stored on the user
   (`users.analytics_opt_out`), so the server's events respect it too. The app stops sending
   as soon as it is switched off.
+- **Deleting an account deletes the person and their events in PostHog** (its bulk delete
+  API, with a personal API key kept in the server's `.env`). PostHog removes events in the
+  background, within a few days; a failure returns 502 so the app retries, as for Clerk.
 - Development builds, staging and local runs have no key and send nothing.
 - No advertising, no sharing with data brokers, no tracking across other companies' apps, so
   Apple's App Tracking Transparency prompt does not apply.
