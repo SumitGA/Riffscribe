@@ -59,6 +59,7 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-49](#td-49-android-purchases-released-without-a-sandbox-test) | Android purchases released without a sandbox test | Mobile / billing | The first real Android purchase, or any Google Play billing change |
 | [TD-50](#td-50-eas-uploads-a-hand-kept-easignore-instead-of-git) | EAS uploads a hand-kept `.easignore` instead of git | Mobile / release | A store build misses a file, or EAS fixes large uploads |
 | [TD-51](#td-51-storage-connections-closed-after-60-s-idle) | Storage connections closed after 60 s idle | Platform / storage | Storage moves next to the workers, or botocore gains an idle limit |
+| [TD-52](#td-52-product-analytics-on-posthogs-free-cloud-plan) | Product analytics on PostHog's free cloud plan | Analytics | Over the free allowance, a second project, or more than a year of history |
 
 ---
 
@@ -1617,3 +1618,31 @@ now carry its log context) and counted in `tabscribe_storage_retries_total`.
 
 **When to revisit.** If `tabscribe_storage_retries_total` keeps rising, if storage moves next to
 the workers (AWS S3 in the same region), or if botocore gains an idle-connection limit.
+
+## TD-52: Product analytics on PostHog's free cloud plan
+
+**Concept.** Product analytics record what people do in the app (screens, features, where they
+stop) as events, and turn them into funnels and retention charts. PostHog is one such service;
+it can be self-hosted or used as a cloud service, free up to a monthly allowance.
+
+**What we did.** PostHog Cloud in the EU, on the Free plan (ADR-0017): about 1M events and
+1,500 survey responses a month, one project, a year of history. The app sends through
+`posthog-react-native` (plain JavaScript, so it ships over the air); the server sends with a
+small HTTP client of our own instead of PostHog's Python package. Only production sends.
+
+**Pros**
+- No cost and no card; at our size (a few thousand events a month) the allowance is far away.
+- Nothing to run in the home lab, which has no room for PostHog's ClickHouse and Kafka.
+- No new Python dependency on the server.
+
+**Cons**
+- Usage data leaves our infrastructure (to PostHog, EU); the privacy policy and store labels
+  must keep matching `docs/analytics.md`.
+- One project: staging and development can't have their own analytics without mixing test
+  data into production, so they send nothing and analytics changes are tested by hand.
+- History is kept for a year.
+- Our own server client has to follow PostHog's capture API if it changes.
+
+**When to revisit.** When PostHog warns that the allowance is near, when a separate staging
+project is needed, or when more than a year of history matters: move to pay-as-you-go and set
+a billing limit per product first.
