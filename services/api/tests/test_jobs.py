@@ -74,6 +74,7 @@ def test_create_upload_submit_poll(api: TestClient, alice: str, job_queue: JobQu
         "jobs_per_month": LIMITS.free_jobs_per_month,
         "terms_version": TERMS_VERSION,
         "terms_accepted": False,  # these tests run with require_terms off
+        "share_usage_data": True,
     }
 
     polled = api.get(f"/jobs/{job_id}", headers=auth(alice)).json()
