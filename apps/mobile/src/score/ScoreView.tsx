@@ -6,7 +6,7 @@ import WebView, { type WebViewMessageEvent } from 'react-native-webview';
 
 import { formatDuration } from '@/audio/clip';
 import { colors, fonts, radius, space } from '@/theme';
-import { IconButton, ProgressBar, Segmented, Text } from '@/ui';
+import { Button, IconButton, ProgressBar, Segmented, Text } from '@/ui';
 
 import type { Edit, TappedBeat, TappedNote } from './edits';
 import { track } from '@/analytics';
@@ -91,6 +91,8 @@ export function ScoreView({
   const [files, setFiles] = useState<ViewerFiles | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by "Try again" to lay out the viewer afresh.
+  const [attempt, setAttempt] = useState(0);
   const [profile, setProfile] = useState<StaveProfile>(hasTab ? 'both' : 'score');
   const [playerReady, setPlayerReady] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -145,7 +147,7 @@ export function ScoreView({
       setError(String(e));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   // Send the score once the page is up, and again if it changes.
   useEffect(() => {
@@ -249,7 +251,25 @@ export function ScoreView({
   };
 
   if (error) {
-    return <Text style={styles.error}>The score couldn&apos;t be shown: {error}</Text>;
+    return (
+      <View style={styles.failed}>
+        <Text style={styles.error}>The score couldn&apos;t be shown.</Text>
+        <Button
+          title="Try again"
+          kind="secondary"
+          onPress={() => {
+            setError(null);
+            setReady(false);
+            setPlayerReady(false);
+            setFiles(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+        <Text variant="muted" style={styles.details}>
+          {error}
+        </Text>
+      </View>
+    );
   }
   return (
     <View style={styles.container}>
@@ -365,10 +385,7 @@ async function copyTake(uri: string, folder: string): Promise<string> {
   const source = new File(uri);
   const name = `take${source.extension || '.m4a'}`;
   const target = new File(new Directory(folder), name);
-  if (target.exists) {
-    target.delete();
-  }
-  await source.copy(target);
+  await source.copy(target, { overwrite: true });
   return name;
 }
 
@@ -386,7 +403,9 @@ const styles = StyleSheet.create({
   },
   webView: { backgroundColor: colors.surface },
   loading: { marginTop: 48 },
-  error: { color: colors.dangerText, padding: space.lg },
+  failed: { padding: space.lg, gap: space.md },
+  error: { color: colors.dangerText },
+  details: { fontSize: 12 },
   transport: {
     paddingHorizontal: space.xl,
     paddingTop: space.md,

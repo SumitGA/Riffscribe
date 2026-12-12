@@ -172,4 +172,16 @@ describe('ScoreView', () => {
     await send({ type: 'error', message: 'unsupported format' });
     expect(screen.getByText(/unsupported format/)).toBeTruthy();
   });
+
+  it('offers to try again when the viewer files fail, and recovers', async () => {
+    jest
+      .mocked(prepareViewer)
+      .mockRejectedValueOnce(new Error('UnexpectedException: alphaTab.txt couldn’t be copied'));
+    await render(<ScoreView musicXml="<score-partwise/>" hasTab />);
+    expect(await screen.findByText("The score couldn't be shown.")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('score-view')).toBeTruthy();
+    expect(screen.queryByText("The score couldn't be shown.")).toBeNull();
+  });
 });
