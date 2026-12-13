@@ -37,7 +37,7 @@ echo "deploying ${RELEASE:+${RELEASE} = }${TAG} to ${ENV} (${SSH})"
 # shellcheck disable=SC2029  # STACK is ours and meant to expand here, before ssh
 ssh "${SSH}" "test -f ${STACK}/.env" \
   || { echo "no ${STACK}/.env on the VM: copy infra/stack/.env.example there and fill it in" >&2; exit 1; }
-scp -q "${here}"/infra/stack/{compose.yml,Caddyfile,backup.sh,backup_to_r2.py} "${SSH}:${STACK}/"
+scp -q "${here}"/infra/stack/{compose.yml,Caddyfile,backup.sh,backup_to_r2.py,restore_check.sh} "${SSH}:${STACK}/"
 scp -q -r "${here}"/infra/site "${SSH}:${STACK}/"  # terms, privacy, delete-account pages
 ssh "${SSH}" bash -s -- "${TAG}" "${STACK}" "${RELEASE}" <<'REMOTE'
 set -euo pipefail
@@ -56,7 +56,9 @@ docker compose run --rm -T migrate < /dev/null
 docker compose up -d --remove-orphans --wait < /dev/null
 # Caddy reads its config only at start; a deploy that changes just the Caddyfile must reload it.
 docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile < /dev/null
-echo "17 3 * * * ubuntu ${stack}/backup.sh >> ${stack}/backup.log 2>&1" \
+# Nightly backup to R2, and on the 1st of each month a test restore of the newest one (ADR-0018).
+printf '%s\n' "17 3 * * * ubuntu ${stack}/backup.sh >> ${stack}/backup.log 2>&1" \
+  "17 4 1 * * ubuntu ${stack}/restore_check.sh >> ${stack}/restore-check.log 2>&1" \
   | sudo tee /etc/cron.d/riffscribe-backup >/dev/null
 docker compose ps --format 'table {{.Service}}\t{{.Status}}' < /dev/null
 REMOTE
