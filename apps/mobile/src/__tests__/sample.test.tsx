@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Asset } from 'expo-asset';
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -38,11 +38,14 @@ describe('Sample', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText(/GuitarSet .* CC BY 4\.0/)).toBeTruthy();
-    expect(jest.mocked(ScoreView).mock.lastCall?.[0]).toMatchObject({
-      musicXml: SAMPLE_MUSICXML,
-      hasTab: true,
-      take: { uri: 'file:///bundle/bossa-nova.m4a', barStartsMs: SAMPLE_BAR_STARTS_MS },
-    });
+    // The credit shows at once; the score only after the bundled recording has loaded.
+    await waitFor(() =>
+      expect(jest.mocked(ScoreView).mock.lastCall?.[0]).toMatchObject({
+        musicXml: SAMPLE_MUSICXML,
+        hasTab: true,
+        take: { uri: 'file:///bundle/bossa-nova.m4a', barStartsMs: SAMPLE_BAR_STARTS_MS },
+      }),
+    );
 
     await fireEvent.press(screen.getByRole('button', { name: 'Make your own' }));
     expect(router.replace).toHaveBeenCalledWith('/new');
