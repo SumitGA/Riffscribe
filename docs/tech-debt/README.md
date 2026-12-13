@@ -37,7 +37,7 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-27](#td-27-synced-playback-from-the-phones-own-copy-of-the-take) | Synced playback from the phone's own copy of the take | Mobile / legal | Users want playback on other devices, or the retention policy changes |
 | [TD-28](#td-28-guitar-sound-from-a-trimmed-musescore_general-font) | Guitar sound from a trimmed MuseScore_General font | Mobile / legal | Before a store release (notices screen); users want a better piano |
 | [TD-29](#td-29-staging-is-one-vm-with-logs-only) | Staging is one VM with logs only | Infra | Real users, or staging downtime blocks work |
-| [TD-30](#td-30-terraform-state-in-a-local-file) | Terraform state in a local file | Infra | A second person runs Terraform, or before production |
+| [TD-30](#td-30-terraform-state-in-a-local-file) | Terraform state in a local file (resolved: in R2, ADR-0018) | Infra | - |
 | [TD-31](#td-31-the-editor-shows-changes-after-saving) | The editor shows changes after saving | Mobile | Users find editing slow or confusing |
 | [TD-32](#td-32-production-in-the-home-lab) | Production in the home lab | Infra / ops | The first paying customers, or any outage that costs users |
 | [TD-33](#td-33-strums-kept-whole-and-played-as-brush-strokes) | Strums kept whole and played as brush strokes | Pipeline / mobile | Users report fake chords in fast runs, or strums that sound too even |
@@ -60,6 +60,7 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-50](#td-50-eas-uploads-a-hand-kept-easignore-instead-of-git) | EAS uploads a hand-kept `.easignore` instead of git | Mobile / release | A store build misses a file, or EAS fixes large uploads |
 | [TD-51](#td-51-storage-connections-closed-after-60-s-idle) | Storage connections closed after 60 s idle | Platform / storage | Storage moves next to the workers, or botocore gains an idle limit |
 | [TD-52](#td-52-product-analytics-on-posthogs-free-cloud-plan) | Product analytics on PostHog's free cloud plan | Analytics | Over the free allowance, a second project, or more than a year of history |
+| [TD-53](#td-53-backups-share-the-apps-bucket-and-token) | Backups share the app's bucket and token | Infra / ops | Paying customers, a security review, or any leaked R2 token |
 
 ---
 
@@ -187,6 +188,11 @@ and a scripted restore we actually test.
 
 **Revisit when** real user edits exist. The cheap next step is WAL archiving (continuous
 backup) with `pgBackRest` or `wal-g`, before paying for a managed database.
+
+**Status (2026-12-13, ADR-0018).** The scripted restore now exists and runs every month on
+each VM (`infra/stack/restore_check.sh`): it restores the newest R2 dump into a throwaway
+container and compares every table with live. First production drill: 6 s, all 10 tables
+matching. The 24-hour RPO stays, written down as a target in ADR-0018.
 
 ---
 
@@ -1018,6 +1024,10 @@ in a local, git-ignored `terraform.tfstate` on the owner's machine.
 **Revisit when** a second person runs Terraform, or before production: move it to an S3 backend
 on R2 (`backend "s3"` with R2's endpoint) with a lock.
 
+**Resolved (2026-12-13, ADR-0018).** Both environments keep their state in the private R2
+bucket `riffscribe-tfstate` through Terraform's `s3` backend, locked with `use_lockfile`. The
+token stays in the owner's `~/.aws` profile, not in the repo.
+
 ## TD-31: The editor shows changes after saving
 
 **Concept.** An editor can show a change *optimistically* (redraw at once, assuming the server
@@ -1646,3 +1656,33 @@ small HTTP client of our own instead of PostHog's Python package. Only productio
 **When to revisit.** When PostHog warns that the allowance is near, when a separate staging
 project is needed, or when more than a year of history matters: move to pay-as-you-go and set
 a billing limit per product first.
+
+---
+
+## TD-53: Backups share the app's bucket and token
+
+**Concept.** A backup protects against two different things: losing the data by accident (a
+dead disk) and someone destroying it on purpose (a leaked key, ransomware). The second needs
+the backup to be out of reach of the credentials that can damage the live system:
+*immutable* (a retention lock nobody can shorten) or held under a separate key.
+
+**What we did (ADR-0018).** Each environment's nightly Postgres dump goes to `backups/` in that
+environment's own R2 bucket (`riffscribe-prod`, `riffscribe-staging`), uploaded with the same
+R2 token the API and worker use. R2 is the only off-site copy, in the same Cloudflare account
+as everything else. A monthly restore check proves the newest dump restores.
+
+**Pros**
+- One bucket and one token per environment: nothing more to set up or rotate.
+- Covers the likely failures: a dead VM disk, a bad migration, a lost home lab.
+- Zero cost (inside R2's free tier).
+
+**Cons**
+- A leaked app token (from the VM's `.env`) could delete the backups as well as the data.
+- A problem with the Cloudflare account (locked, billing, a mistaken bucket deletion) would take
+  the backups along with the artifacts.
+
+**Revisit when** there are paying customers, a security review asks, or an R2 token leaks. In
+order of cost: an R2 bucket lock rule on `backups/` with a retention shorter than the 14-day
+prune (no deletes inside the window, even with the app's token); a separate backup bucket with
+a write-only token; a monthly copy of one dump to a second provider.
+
