@@ -45,15 +45,40 @@ state file. Staging: 2 vCPU / 3 GB / 40 GB on `10.20.0.0/24`; production: 4 vCPU
 40 GB on `10.30.0.0/24`. Both use image `ubuntu-24.04`, floating IPs from `public1` and SSH
 from `192.168.0.0/24`.
 
+Terraform keeps its state (what it created) in the private R2 bucket `riffscribe-tfstate`,
+locked during each run (ADR-0018). Each machine that runs Terraform needs, once:
+
+1. Cloudflare > R2 > *Manage API tokens* > *Create API token*: Object Read & Write, applied to
+   the bucket `riffscribe-tfstate` only. Keep the secret in your password manager.
+2. The token in `~/.aws/credentials` and the endpoint in `~/.aws/config` (they contain your
+   account ID and secret, so they stay out of this repo):
+
+   ```ini
+   # ~/.aws/credentials
+   [riffscribe-tfstate]
+   aws_access_key_id = <access key id>
+   aws_secret_access_key = <secret access key>
+
+   # ~/.aws/config
+   [profile riffscribe-tfstate]
+   region = auto
+   endpoint_url = https://<account id>.r2.cloudflarestorage.com
+   ```
+
 ```sh
 cd infra/terraform/staging
-terraform init
+terraform init     # connects to the state in R2
 terraform plan     # 13 to add: flavor, keypair, network, subnet, router, security group, VM, floating IP...
 terraform apply
 ```
 
-The outputs give the VM's LAN address and the SSH command. Keep `terraform.tfstate`: it's how
-Terraform knows what it created (TD-30). Wait for cloud-init (2-4 minutes), then check:
+Staging's VM is switched off on purpose to free the lab's RAM; its state stays in R2 for when
+it comes back. Don't `terraform apply` in `staging` until you want it running again: if the VM
+was deleted rather than shut off, apply recreates it.
+
+The outputs give the VM's LAN address and the SSH command. Before a risky change, keep a copy of
+the state with `terraform state pull > state-<date>.json` (outside the repo). Wait for
+cloud-init (2-4 minutes), then check:
 
 ```sh
 ssh ubuntu@<lan ip> 'cloud-init status --wait && docker --version'
@@ -102,7 +127,7 @@ make deploy ENV=staging TAG=<sha>   # a specific commit (or a rollback)
 It checks the VM's `.env`, copies the stack files and the public pages (`infra/site`: Caddy
 serves `/terms`, `/privacy` and `/delete-account`, which the app and Google Play link to),
 pulls that commit's images, runs migrations, restarts the services (waiting for health
-checks), installs the nightly backup job, and finally checks `https://<STAGING_HOST>/readyz`
+checks), installs the backup jobs (nightly backup, monthly restore check), and finally checks `https://<STAGING_HOST>/readyz`
 through the tunnel.
 
 ### Production: releases only
@@ -224,11 +249,27 @@ then deletes backups older than 14 days (never the newest). Its log is
 `/srv/riffscribe/stack/backup.log`. Run it by hand with
 `/srv/riffscribe/stack/backup.sh`.
 
-To restore (on the VM, `cd /srv/riffscribe/stack`):
+On the 1st of each month at 04:17, `restore_check.sh` proves the newest backup restores
+(ADR-0018). It downloads the dump from R2, restores it into a throwaway Postgres container
+with no network, and compares every table's row count and the schema version with the live
+database. It ends with `OK: <backup> restores` or `FAIL: <reason>`, and its log is
+`/srv/riffscribe/stack/restore-check.log`. Run it by hand any time, for example after a
+migration:
+
+```sh
+/srv/riffscribe/stack/restore_check.sh                       # the newest backup
+/srv/riffscribe/stack/restore_check.sh backups/<time>.dump   # a chosen one
+```
+
+**Check-ins.** With `BACKUP_PING_URL` and `RESTORE_CHECK_PING_URL` set in the VM's `.env`, each
+run calls its URL on success and `<url>/fail` on failure. Use two checks on Healthchecks.io
+(free): the backup one with period 1 day and grace 2 hours, the restore one with period 31
+days and grace 1 day. You get an email when a run fails, or when it doesn't run at all.
+
+To restore for real (on the VM, `cd /srv/riffscribe/stack`):
 
 ```sh
 r2() { docker compose run --rm -T --no-deps -v "$PWD/backup_to_r2.py:/backup_to_r2.py:ro" api python /backup_to_r2.py "$@"; }
-export TAG=$(cat TAG)
 r2 list                                              # pick a key, newest last
 docker compose stop api worker                       # nothing writes during the restore
 r2 download backups/<time>.dump > /srv/riffscribe/stack/restore.dump
@@ -236,8 +277,20 @@ docker compose exec -T postgres pg_restore -U riffscribe -d riffscribe --clean -
 docker compose start api worker && rm /srv/riffscribe/stack/restore.dump
 ```
 
+Restore drills so far (production): 13 Dec 2026, 33 KB dump, restored in 6 s, all 10 tables
+matching live.
+
 Audio and scores live in R2, not in the database, so a restore brings back jobs, users and
 score versions. The objects they point at are already there.
+
+## Monitoring
+
+UptimeRobot (free plan) checks production from outside the home lab every 5 minutes
+(ADR-0012, ADR-0018): a *Keyword* monitor on `https://riffscribe.sumitgautam.tech/readyz`,
+alerting when the keyword `ok` is **not** present. `/readyz` answers only when the tunnel,
+Caddy, the API, Postgres and Valkey are all up. Matching on the keyword rather than on the
+status code also catches Cloudflare's error pages. Alerts go by email and to the UptimeRobot
+phone app. To test it, pause the monitor or point a copy at a path that doesn't exist.
 
 ## 6. Replacing the VM
 
