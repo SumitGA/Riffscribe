@@ -83,6 +83,9 @@ users, 18 jobs, 108 stage runs, 19 score versions, 1 subscription), at schema ve
   owner's `~/.aws/credentials` (profile `riffscribe-tfstate`), never in the repo. The bucket's
   endpoint (it contains the Cloudflare account ID) goes in `~/.aws/config`, so the public repo
   shows neither.
+- **Migration, 13 Dec 2026:** both states copied with `terraform init -migrate-state`. The
+  copies in R2 matched the local files resource for resource, and production's
+  `terraform plan` showed no changes. The local files were then deleted.
 - **Not in git:** the repo is public. Even private, state is a poor fit for git. Terraform
   writes every value it handles in plain text (today: addresses, IDs and security rules; one
   future database or token resource would put a secret into git history for good). Git can't

@@ -72,6 +72,10 @@ terraform plan     # 13 to add: flavor, keypair, network, subnet, router, securi
 terraform apply
 ```
 
+Staging's VM is switched off on purpose to free the lab's RAM; its state stays in R2 for when
+it comes back. Don't `terraform apply` in `staging` until you want it running again: if the VM
+was deleted rather than shut off, apply recreates it.
+
 The outputs give the VM's LAN address and the SSH command. Before a risky change, keep a copy of
 the state with `terraform state pull > state-<date>.json` (outside the repo). Wait for
 cloud-init (2-4 minutes), then check:
