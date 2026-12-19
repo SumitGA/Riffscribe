@@ -132,7 +132,7 @@ through the tunnel.
 
 ### Production: releases only
 
-Production answers on two domains through the same tunnel route setup and the same Caddy:
+Production answers on two domains, through the same tunnel and the same Caddy:
 `riffscribe.sumitgautam.tech` (what the app, both store listings, Clerk and RevenueCat use) and
 `riffscribeapp.com` (bought 19 Dec 2026, live since then for new links). Caddy serves every
 hostname the same way, so a new domain needs no stack change. It needs, in this order:
