@@ -308,6 +308,12 @@ Caddy, the API, Postgres and Valkey are all up. Matching on the keyword rather t
 status code also catches Cloudflare's error pages. Alerts go by email and to the UptimeRobot
 phone app. To test it, pause the monitor or point a copy at a path that doesn't exist.
 
+Live since 19 Dec 2026: `Riffscribe API (readyz)` (Keyword, as above) and a plain HTTP monitor
+on the home page (`https://riffscribe.sumitgautam.tech`), which shows the tunnel and Caddy are up
+but not the API. Put the checked path in each monitor's name: the dashboard list shows names, not
+URLs. A plain HTTP monitor sends `HEAD`, which `/readyz` answers with 405, so `/readyz` needs the
+Keyword type (it sends `GET`).
+
 ## 6. Replacing the VM
 
 The lab has no block storage, so Postgres lives on the VM's disk: R2 holds the audio, scores
