@@ -132,6 +132,22 @@ through the tunnel.
 
 ### Production: releases only
 
+Production answers on two domains through the same tunnel route setup and the same Caddy:
+`riffscribe.sumitgautam.tech` (what the app, both store listings, Clerk and RevenueCat use) and
+`riffscribeapp.com` (bought 19 Dec 2026, live since then for new links). Caddy serves every
+hostname the same way, so a new domain needs no stack change. It needs, in this order:
+
+1. The domain added to the `Riffscribe admin (prod)` Access application with path `admin`
+   (`docs/admin.md`). Do this **first**, so `/admin` is never reachable without Access.
+2. A route on the `riffscribe-prod` tunnel (Networking > Tunnels > riffscribe-prod > Add route >
+   Published application) with the same service as the existing route.
+3. Check from outside: `/readyz` 200, `/metrics` 404, `/admin` and `/admin/api/config` 302 to
+   `*.cloudflareaccess.com`.
+
+Moving the app, the store listings and the RevenueCat webhook to the new domain is stage 2
+(with the 1.2.0 store builds); the old domain then stays up for older installs. Clerk's sign-in
+domain is stage 3, optional.
+
 Production (ADR-0012) runs GitHub releases, never a bare commit:
 
 1. Merge to `main`; CI publishes that commit's images; `make deploy ENV=staging` and try it.
