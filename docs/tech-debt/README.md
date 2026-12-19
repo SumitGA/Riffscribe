@@ -61,6 +61,7 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-51](#td-51-storage-connections-closed-after-60-s-idle) | Storage connections closed after 60 s idle | Platform / storage | Storage moves next to the workers, or botocore gains an idle limit |
 | [TD-52](#td-52-product-analytics-on-posthogs-free-cloud-plan) | Product analytics on PostHog's free cloud plan | Analytics | Over the free allowance, a second project, or more than a year of history |
 | [TD-53](#td-53-backups-share-the-apps-bucket-and-token) | Backups share the app's bucket and token | Infra / ops | Paying customers, a security review, or any leaked R2 token |
+| [TD-54](#td-54-r8-on-android-with-the-libraries-own-keep-rules) | R8 on Android with the libraries' own keep rules | Mobile | A release-only crash or a feature that works in debug but not in the store build |
 
 ---
 
@@ -1685,4 +1686,35 @@ as everything else. A monthly restore check proves the newest dump restores.
 order of cost: an R2 bucket lock rule on `backups/` with a retention shorter than the 14-day
 prune (no deletes inside the window, even with the app's token); a separate backup bucket with
 a write-only token; a monthly copy of one dump to a second provider.
+
+---
+
+## TD-54: R8 on Android with the libraries' own keep rules
+
+**Concept.** R8 is Android's code shrinker. In a release build it removes code nothing calls,
+shortens names (obfuscation) and optimises what is left. Code that is reached by reflection, by
+name from JavaScript, or from native libraries looks unused to R8, so it has to be listed in
+*keep rules*, or the release build crashes or quietly loses a feature that works in debug.
+
+**What we did (1.2.0).** `expo-build-properties` turns on `enableMinifyInReleaseBuilds` and
+`enableShrinkResourcesInReleaseBuilds`. We add no keep rules of our own: React Native, Hermes,
+Expo modules, Clerk, RevenueCat and PostHog ship their own (consumer ProGuard rules inside their
+Android libraries). Google Play warned that 1.1.0's code was barely optimised (78 MB of DEX, no
+shrinking) and asks for it by February 2027. R8 ran out of memory with the template's 2 GB Gradle
+heap, so `plugins/with-gradle-memory.js` raises it to 4 GB in the generated
+`android/gradle.properties`.
+
+**Pros**
+- A smaller download and faster start, and Play's warning goes away.
+- No rule file of our own to keep in step with library upgrades.
+
+**Cons**
+- R8 problems appear only in release builds, so every native release needs the release-build
+  check on a real phone (`docs/releasing.md`), not just debug testing.
+- Crash reports from the store are obfuscated unless R8's mapping file is uploaded for that build.
+- A library upgrade that ships incomplete rules could break a feature in the store build only.
+
+**Revisit when** a crash or missing feature appears only in the store build: add the narrowest
+`extraProguardRules` entry for that library under `expo-build-properties` in `app.json`, with a
+comment saying why.
 
