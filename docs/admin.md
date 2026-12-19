@@ -14,7 +14,9 @@ Once per account:
    **Allow**, session 24 hours, rule **Include → Emails →** your email. **Save**. Never use an
    Include rule of "Login Methods → One-time PIN": that lets anyone with an email in.
 
-Once per hostname (staging and production each):
+Once per hostname, for every hostname that reaches the environment (production has two:
+`riffscribe.sumitgautam.tech` and `riffscribeapp.com`; add each one to the same application
+**before** routing the domain to the tunnel):
 1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and
    private**.
 2. **Add public hostname**: subdomain `riffscribe` (staging: `riffscribe-staging`), domain
