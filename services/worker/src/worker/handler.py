@@ -56,6 +56,7 @@ from tabscribe_platform.jobqueue import (
 )
 from tabscribe_platform.observability import extract_trace, inject_trace, log_context
 from tabscribe_platform.storage import ObjectStore, job_prefix
+from worker.alerts import NoAlerts, OperatorAlerts
 from worker.dedup import full_pipeline_version, result_cache_key
 from worker.job_events import job_event
 from worker.metrics import JOBS_FINISHED, STAGE_RUNS, STAGE_SECONDS
@@ -107,9 +108,11 @@ class StageWorker:
         heartbeat_s: float,
         stages: Callable[[], Sequence[Stage[Any]]] = default_stages,
         analytics: Analytics | None = None,
+        alerts: OperatorAlerts | None = None,
     ) -> None:
         self._sessions = sessions
         self._analytics = analytics or NoAnalytics()
+        self._alerts = alerts or NoAlerts()
         self._store = store
         self._queue = queue
         self._notifier = notifier
@@ -452,6 +455,14 @@ class StageWorker:
         JOBS_FINISHED.labels(JobStatus.FAILED).inc()
         logger.warning("job failed", extra={"error_code": job.error_code})
         self._notifier.job_finished(message.user_id, message.job_id, JobStatus.FAILED)
+        if job.error_code != "invalid_input":  # the user's audio isn't ours to fix (TD-55)
+            self._alerts.job_failed(
+                job_id=message.job_id,
+                user_id=message.user_id,
+                stage=str(message.stage),
+                error_code=job.error_code or "stage_failed",
+                detail=failure.detail,
+            )
         self._report(session, job)
         return "failed"
 

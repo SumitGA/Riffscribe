@@ -63,3 +63,13 @@ The badge and the picker are the plan set here. A user with an active store subs
 Pro whatever the badge says (unless the badge is unlimited); `GET /me` reports
 `plan_source: store` for them. Subscriptions are not shown in this section yet (billing step 4).
 
+## Failures
+
+**Recent failures** on the dashboard lists the latest failed transcriptions: when, the step that
+gave up, the reason (`invalid_input` is the user's audio, such as a clip over the plan's limit;
+anything else is ours), what the user was told and the step's own error (hover for all of it).
+
+The accounts in `ADMIN_USER_IDS` also get a push notification on their phones when a job fails
+for a reason that isn't the user's audio (TD-55), at most 6 an hour. They need to be signed in to
+the app on that phone, with notifications allowed.
+

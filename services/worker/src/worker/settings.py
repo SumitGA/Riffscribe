@@ -33,6 +33,13 @@ class WorkerSettings(BaseSettings):
     notifier: Literal["log", "expo"] = "log"
     # Only needed if push security is turned on for the Expo project.
     expo_access_token: SecretStr | None = None
+    # Clerk user IDs whose devices get a push when a job fails for a reason that isn't the
+    # user's audio (TD-55), comma-separated. Needs `notifier=expo`; empty sends none.
+    operator_user_ids: str = ""
+
+    @property
+    def operator_ids(self) -> frozenset[str]:
+        return frozenset(i.strip() for i in self.operator_user_ids.split(",") if i.strip())
 
     @field_validator("queues", mode="before")
     @classmethod
