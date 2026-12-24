@@ -108,6 +108,12 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 4px; font-
       </div>
     </div>
 
+    <h2>Recent failures</h2>
+    <p class="note">The latest failed transcriptions, newest first: the step that gave up and its
+      error. <code>invalid_input</code> is the user's audio (too long, not audio); anything else is
+      ours to look at. Hover over a detail for all of it.</p>
+    <div class="panel scroll"><table id="failures"></table></div>
+
     <h2>Users</h2>
     <p class="note">Newest first. Click a user to see their transcriptions. Unlimited users have no
       monthly limit; their transcriptions are still counted.</p>
@@ -250,6 +256,20 @@ function retention(cohorts) {
   table("retention", head, rows, [1]);
 }
 
+function failures(list) {
+  table("failures", ["When", "Step", "Reason", "Attempts", "What the user saw", "Detail", "User"],
+    list.length ? list.map((f) => el("tr", {},
+      el("td", {}, f.finished_at ? when(f.finished_at) : "–"),
+      el("td", {}, f.stage || "–"),
+      el("td", { class: f.error_code === "invalid_input" ? "muted" : "bad" }, f.error_code || "–"),
+      el("td", { class: "num" }, f.attempts === null ? "–" : num(f.attempts)),
+      el("td", {}, f.error_message || "–"),
+      el("td", { class: "muted", title: f.detail || "" }, f.detail ? f.detail.slice(0, 80) + (f.detail.length > 80 ? "…" : "") : "–"),
+      el("td", { class: "muted", title: f.user_id }, el("code", {}, f.user_id.slice(0, 12) + "…")),
+    )) : [el("tr", {}, el("td", { colspan: 7, class: "muted" }, "No failed transcriptions"))],
+    [3]);
+}
+
 function others(o) {
   table("stages", ["Step", "Runs", "Median", "95% under"],
     o.stages.map((s) => el("tr", {}, el("td", {}, s.stage), el("td", { class: "num" }, num(s.runs)), el("td", { class: "num" }, s.median_s + " s"), el("td", { class: "num" }, s.p95_s + " s"))),
@@ -367,7 +387,7 @@ async function showJobs(user, row, span) {
 async function loadDashboard() {
   $("refresh").disabled = true;
   try {
-    const [overview, ret, list, log] = await Promise.all([api("overview"), api("retention"), api("users"), api("actions")]);
+    const [overview, ret, list, log, failed] = await Promise.all([api("overview"), api("retention"), api("users"), api("actions"), api("failures")]);
     $("gate").hidden = true;
     $("main").hidden = false;
     $("refresh").hidden = false;
@@ -375,6 +395,7 @@ async function loadDashboard() {
     chart(overview.days);
     retention(ret.cohorts);
     others(overview);
+    failures(failed.failures);
     users(list.users);
     actions(log.actions, new Map(list.users.map((u) => [u.id, u])));
   } catch (error) {

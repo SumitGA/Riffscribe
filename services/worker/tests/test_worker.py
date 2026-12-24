@@ -79,16 +79,37 @@ def queue(
     return RedisJobQueue(redis_client, visibility_timeout_s=60, prefix=key_prefix, clock=clock)
 
 
+class RecordingAlerts:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []  # (stage, error_code)
+
+    def job_failed(
+        self, *, job_id: uuid.UUID, user_id: str, stage: str, error_code: str, detail: str
+    ) -> None:
+        self.sent.append((stage, error_code))
+
+
 @pytest.fixture
 def notifier() -> RecordingNotifier:
     return RecordingNotifier()
 
 
 @pytest.fixture
+def alerts() -> RecordingAlerts:
+    return RecordingAlerts()
+
+
+@pytest.fixture
 def stage_worker(
-    db: Engine, object_store: ObjectStore, queue: RedisJobQueue, notifier: RecordingNotifier
+    db: Engine,
+    object_store: ObjectStore,
+    queue: RedisJobQueue,
+    notifier: RecordingNotifier,
+    alerts: RecordingAlerts,
 ) -> StageWorker:
-    return StageWorker(make_session_factory(db), object_store, queue, notifier, heartbeat_s=20)
+    return StageWorker(
+        make_session_factory(db), object_store, queue, notifier, heartbeat_s=20, alerts=alerts
+    )
 
 
 SubmitJob = Callable[..., uuid.UUID]
@@ -278,6 +299,7 @@ def test_bad_input_fails_the_job_without_retrying(
     submit_job: SubmitJob,
     db: Engine,
     notifier: RecordingNotifier,
+    alerts: RecordingAlerts,
 ) -> None:
     job_id = submit_job(b"this is not audio")
     assert drain(stage_worker, queue) == 1
@@ -292,6 +314,7 @@ def test_bad_input_fails_the_job_without_retrying(
     assert runs["normalize"].status is StageStatus.FAILED
     assert len(queue.dead_letters()) == 1
     assert notifier.sent[-1][2] is JobStatus.FAILED
+    assert alerts.sent == []  # the user's audio: no operator alert (TD-55)
 
 
 def test_the_plans_clip_limit_applies(
@@ -352,6 +375,7 @@ def test_failing_every_attempt_fails_the_job(
     db: Engine,
     clock: FakeClock,
     flaky_pipeline: list[int],
+    alerts: RecordingAlerts,
 ) -> None:
     flaky_pipeline[0] = MAX_ATTEMPTS
     job_id = submit_job()
@@ -363,6 +387,7 @@ def test_failing_every_attempt_fails_the_job(
     assert (job.error_code, job.error_message) == ("stage_failed", INTERNAL_ERROR_MESSAGE)
     assert runs["normalize"].attempts == MAX_ATTEMPTS
     assert len(queue.dead_letters()) == 1
+    assert alerts.sent == [("normalize", "stage_failed")]  # once, when the job gives up
 
 
 def test_worker_that_kept_dying_fails_the_job(

@@ -575,3 +575,46 @@ def user_jobs(user_id: str, session: SessionDep) -> UserJobs:
             for job, seconds in rows
         ]
     )
+
+
+class FailureRow(BaseModel):
+    job_id: str
+    user_id: str
+    finished_at: datetime | None
+    stage: str | None  # the stage that gave up (none if it failed before any stage ran)
+    attempts: int | None
+    error_code: str | None
+    error_message: str | None  # what the user was told
+    detail: str | None  # the stage's own error, for the operator
+
+
+class FailureList(BaseModel):
+    failures: list[FailureRow]
+
+
+@router.get("/failures")
+def failures(session: SessionDep, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> FailureList:
+    """The latest failed jobs across all users, with the stage that failed and its error: what
+    to look at first when the failure count goes up."""
+    rows = session.execute(
+        select(Job, StageRun)
+        .outerjoin(StageRun, (StageRun.job_id == Job.id) & (StageRun.status == StageStatus.FAILED))
+        .where(Job.status == JobStatus.FAILED)
+        .order_by(Job.finished_at.desc().nulls_last(), Job.created_at.desc())
+        .limit(limit)
+    ).all()
+    return FailureList(
+        failures=[
+            FailureRow(
+                job_id=str(job.id),
+                user_id=job.user_id,
+                finished_at=_utc(job.finished_at) if job.finished_at else None,
+                stage=run.stage if run else None,
+                attempts=run.attempts if run else None,
+                error_code=job.error_code,
+                error_message=(job.error_message or "")[:300] or None,
+                detail=(run.last_error or "")[:1000] or None if run else None,
+            )
+            for job, run in rows
+        ]
+    )

@@ -88,6 +88,8 @@ services:
       <<: *app-env
       WORKER_NOTIFIER: expo
       WORKER_EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      # The admins get a push when a job fails for a reason that isn't the user's audio (TD-55).
+      WORKER_OPERATOR_USER_IDS: ${ADMIN_USER_IDS:-}
     depends_on: *app-depends
     # SIGTERM lets the current stage finish; a 5-minute clip's transcription fits in this.
     stop_grace_period: 5m

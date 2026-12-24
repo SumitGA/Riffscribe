@@ -61,6 +61,7 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-51](#td-51-storage-connections-closed-after-60-s-idle) | Storage connections closed after 60 s idle | Platform / storage | Storage moves next to the workers, or botocore gains an idle limit |
 | [TD-52](#td-52-product-analytics-on-posthogs-free-cloud-plan) | Product analytics on PostHog's free cloud plan | Analytics | Over the free allowance, a second project, or more than a year of history |
 | [TD-53](#td-53-backups-share-the-apps-bucket-and-token) | Backups share the app's bucket and token | Infra / ops | Paying customers, a security review, or any leaked R2 token |
+| [TD-55](#td-55-job-failures-alert-the-operator-through-our-own-push) | Job failures alert the operator through our own push | Ops | More than one person on call, alerts that need acknowledging, or app-side errors to catch |
 
 ---
 
@@ -1685,4 +1686,35 @@ as everything else. A monthly restore check proves the newest dump restores.
 order of cost: an R2 bucket lock rule on `backups/` with a retention shorter than the 14-day
 prune (no deletes inside the window, even with the app's token); a separate backup bucket with
 a write-only token; a monthly copy of one dump to a second provider.
+
+---
+
+## TD-55: Job failures alert the operator through our own push
+
+**Concept.** Error tracking (Sentry and the like) records unexpected errors with their context
+and alerts on new ones; paging services (PagerDuty, Opsgenie) make sure someone acknowledges an
+alert. Both are another vendor that receives data.
+
+**What we did.** When a job fails for a reason that isn't the user's audio (anything but
+`invalid_input`: a stage that kept failing, a worker that kept dying), the worker sends a push
+notification to the admins' own devices (`ADMIN_USER_IDS`, passed to the worker as
+`WORKER_OPERATOR_USER_IDS`), through the Expo push service the app already uses
+(`worker/alerts.py`). It holds the stage, the first line of the error and the job's ID, nothing
+from the recording. At most 6 an hour per worker process. The admin page lists recent failures
+with the stage and the full error (`/admin/api/failures`).
+
+**Pros**
+- No new vendor, account, privacy-policy change or dependency; ships with a server release.
+- Fires only for problems that are ours to fix: a too-long clip doesn't wake anyone.
+
+**Cons**
+- No acknowledgement, escalation or grouping: a missed push is just missed (the admin page and
+  the logs still have every failure).
+- Covers job failures only, not API errors or errors in the app.
+- The hourly cap is per worker process, so several workers could send a few each.
+- Needs the admin's account signed in to the app with notifications allowed on that phone.
+
+**Revisit when** more than one person shares the on-call, alerts need acknowledging, or errors
+outside jobs (API, app) need catching: error tracking (Sentry, or PostHog's) for those, and a
+paging service only with a team.
 
