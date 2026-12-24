@@ -1,10 +1,25 @@
-"""Per-user quotas and rate limits, kept in Redis so every API instance sees the same counts."""
+"""Per-user quotas and rate limits, kept in Redis so every API instance and worker sees the
+same counts. The API counts a job when it is submitted; the worker gives it back if the job
+fails (ADR-0016: only transcriptions you get count)."""
 
+import uuid
 from datetime import UTC, datetime
 
 import redis
 
 _MONTH_TTL_S = 40 * 24 * 3600  # a monthly counter outlives its month, then expires
+
+# Gives a failed job's count back once: the marker makes a second call (a redelivered
+# message) do nothing, and the count never goes below zero.
+_REFUND_ONCE = """
+if redis.call('SET', KEYS[2], '1', 'NX', 'EX', ARGV[1]) then
+  if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then
+    redis.call('DECR', KEYS[1])
+    return 1
+  end
+end
+return 0
+"""
 
 
 class Limiter:
@@ -39,6 +54,12 @@ class Limiter:
 
     def refund_monthly_job(self, user_id: str, *, now: datetime | None = None) -> None:
         self._redis.decr(self._month_key(user_id, now))
+
+    def refund_failed_job(self, user_id: str, job_id: uuid.UUID, submitted_at: datetime) -> bool:
+        """Give back a failed job's count, in the month it was counted in; True if it was given
+        back now, False if it already had been (or there was nothing to give back)."""
+        keys = [self._month_key(user_id, submitted_at), f"{self._prefix}:refunded:{job_id}"]
+        return bool(self._redis.eval(_REFUND_ONCE, 2, *keys, _MONTH_TTL_S))
 
     def monthly_jobs_used(self, user_id: str, *, now: datetime | None = None) -> int:
         value = self._redis.get(self._month_key(user_id, now))

@@ -9,11 +9,11 @@ import redis
 from fastapi import Depends
 from sqlalchemy.orm import Session, sessionmaker
 
-from api.limits import Limiter
 from api.settings import ApiSettings
 from tabscribe_platform.analytics import Analytics, make_analytics
 from tabscribe_platform.db import make_engine, make_session_factory
 from tabscribe_platform.jobqueue import JobQueue, RedisJobQueue
+from tabscribe_platform.limits import Limiter
 from tabscribe_platform.settings import Settings, get_settings
 from tabscribe_platform.storage import ObjectStore
 
