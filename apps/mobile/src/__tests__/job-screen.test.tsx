@@ -238,7 +238,8 @@ describe('JobScreen', () => {
         status: 'failed',
         error: {
           code: 'invalid_input',
-          message: "This recording can't be transcribed: audio is longer than the 300 s limit.",
+          message:
+            'This recording is longer than 5 minutes, the longest your plan takes. Trim it or choose a shorter one.',
         },
       }),
     );

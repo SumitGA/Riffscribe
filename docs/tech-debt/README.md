@@ -62,6 +62,7 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-52](#td-52-product-analytics-on-posthogs-free-cloud-plan) | Product analytics on PostHog's free cloud plan | Analytics | Over the free allowance, a second project, or more than a year of history |
 | [TD-53](#td-53-backups-share-the-apps-bucket-and-token) | Backups share the app's bucket and token | Infra / ops | Paying customers, a security review, or any leaked R2 token |
 | [TD-55](#td-55-job-failures-alert-the-operator-through-our-own-push) | Job failures alert the operator through our own push | Ops | More than one person on call, alerts that need acknowledging, or app-side errors to catch |
+| [TD-56](#td-56-failed-jobs-dont-count-against-the-monthly-limit) | Failed jobs don't count against the monthly limit, rejected uploads included | Billing | Someone submits rejected uploads over and over, or failures start costing real compute |
 
 ---
 
@@ -1717,4 +1718,35 @@ with the stage and the full error (`/admin/api/failures`).
 **Revisit when** more than one person shares the on-call, alerts need acknowledging, or errors
 outside jobs (API, app) need catching: error tracking (Sentry, or PostHog's) for those, and a
 paging service only with a team.
+
+---
+
+## TD-56: Failed jobs don't count against the monthly limit
+
+**Concept.** A usage-based plan has to decide what counts as use. The API counts a job when it
+is submitted (so two phones can't both take the last one of the month), which means a job that
+later fails has been counted for nothing.
+
+**What we did.** When a job fails, the worker gives its count back
+(`Limiter.refund_failed_job`), whatever the reason: our pipeline breaking, or the user's file
+being too long, not audio or silent. It goes back to the month the job was counted in (a job
+submitted on 31 Dec that fails on 1 Jan refunds December), once per job (a Redis marker, so a
+redelivered message can't refund twice), and never below zero. Failures also get plain-language
+messages from the worker (`worker.handler.user_message`), from a stable `reason` code the
+pipeline sets, so the pipeline's CLI keeps its technical wording.
+
+**Pros**
+- Fair and easy to explain: "only transcriptions you get count". A pipeline bug costs users
+  nothing.
+- One rule, not a list of which failures count.
+
+**Cons**
+- Rejected uploads are free, so a user could submit them over and over. They cost little
+  (normalize rejects a file within seconds, the API checks size and type first, and the app now
+  stops over-long files before uploading), but nothing limits how many.
+- The count is in Redis, not Postgres: if Redis loses its data, the month's counts reset
+  (already true of the counting itself).
+
+**Revisit when** someone abuses free rejections (add a per-day cap on failed submissions), or
+failures start costing real compute (count rejections again, or only after some number).
 

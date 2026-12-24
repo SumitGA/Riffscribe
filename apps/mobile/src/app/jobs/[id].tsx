@@ -217,7 +217,7 @@ function Progress({ job }: { job: Job }) {
   );
 }
 
-/** The server measured the clip as longer than the plan allows (normalize's message). */
+/** The server measured the clip as longer than the plan allows (the worker's `user_message`). */
 function isTooLong(job: Job): boolean {
   return job.error?.code === 'invalid_input' && /longer than/.test(job.error.message ?? '');
 }
