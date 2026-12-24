@@ -32,7 +32,7 @@ x-worker-image: &worker-image ghcr.io/${IMAGE_OWNER:-sumitga}/riffscribe-worker:
 
 services:
   cloudflared:
-    image: cloudflare/cloudflared:2025.9.1
+    image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
