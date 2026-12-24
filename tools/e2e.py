@@ -188,8 +188,9 @@ def main() -> int:
         step("another user's job is a 404")
 
         status, me = api("GET", "/me", alice)
-        check(status == 200 and me["jobs_this_month"] - used_before == 4, f"/me: {me}")
-        step("quota counted 4 submitted jobs")
+        # 4 submitted; the failed one was given back (ADR-0016, TD-56).
+        check(status == 200 and me["jobs_this_month"] - used_before == 3, f"/me: {me}")
+        step("quota counted the 3 jobs that succeeded (the failed one was given back)")
     except CheckFailedError as exc:
         print(f"  FAIL {exc}", file=sys.stderr)
         return 1

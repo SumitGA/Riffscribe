@@ -451,11 +451,12 @@ class StageWorker:
         # The database first: if we crash before telling the queue, the message comes back,
         # and a failed job's message is dropped.
         session.commit()
+        if dead:
+            self._refund(job)  # straight after the commit: the app reads both together
         self._queue.fail(delivery, failure.detail, retry=failure.retryable)
         if not dead:
             return "retried"
         self._delete_audio(message.user_id, str(message.job_id))
-        self._refund(job)
         JOBS_FINISHED.labels(JobStatus.FAILED).inc()
         logger.warning("job failed", extra={"error_code": job.error_code})
         self._notifier.job_finished(message.user_id, message.job_id, JobStatus.FAILED)
