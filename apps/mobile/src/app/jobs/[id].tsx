@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { CreateVersionRequest, Job } from '@/api/client';
 import { useApi } from '@/api/provider';
 import { findTake, forgetTake } from '@/audio/takes';
+import { billingAvailable } from '@/billing';
 import { RenameSheet } from '@/jobs/RenameSheet';
 import { track } from '@/analytics';
 import { formatWhen, isFinished, type StageState, stageStates } from '@/jobs/status';
@@ -193,6 +194,7 @@ function Progress({ job }: { job: Job }) {
           </Text>
         </Card>
       )}
+      {failed && <FailedNextSteps tooLong={isTooLong(job)} />}
 
       <Card style={styles.steps}>
         {stages.map(({ label, state, seconds }) => (
@@ -212,6 +214,34 @@ function Progress({ job }: { job: Job }) {
         ))}
       </Card>
     </ScrollView>
+  );
+}
+
+/** The server measured the clip as longer than the plan allows (normalize's message). */
+function isTooLong(job: Job): boolean {
+  return job.error?.code === 'invalid_input' && /longer than/.test(job.error.message ?? '');
+}
+
+/** What to do after a failed transcription: try again, and for a clip over the free limit,
+ * the plan that takes longer ones. */
+function FailedNextSteps({ tooLong }: { tooLong: boolean }) {
+  const api = useApi();
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const offerPro = tooLong && me.data?.plan === 'free' && billingAvailable();
+  return (
+    <View style={styles.nextSteps}>
+      {offerPro && (
+        <Button
+          title="See Pro: recordings up to 15 minutes"
+          onPress={() => router.push({ pathname: '/pro', params: { reason: 'length' } })}
+        />
+      )}
+      <Button
+        title={tooLong ? 'Try a shorter recording' : 'Try again'}
+        kind={offerPro ? 'secondary' : 'primary'}
+        onPress={() => router.replace('/new')}
+      />
+    </View>
   );
 }
 
@@ -502,6 +532,7 @@ const styles = StyleSheet.create({
   headline: { fontSize: 22, textAlign: 'center' },
   centered: { textAlign: 'center', paddingHorizontal: space.lg, lineHeight: 20 },
   errorCard: { borderColor: colors.danger },
+  nextSteps: { gap: space.sm },
   errorText: { color: colors.dangerText },
   steps: { paddingVertical: space.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },

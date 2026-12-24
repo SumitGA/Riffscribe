@@ -15,7 +15,7 @@ jest.mock('@/api/provider', () => ({ useApi: jest.fn() }));
 // Renders the screen's header (title and buttons), so tests can press them.
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'job-1' }),
-  router: { back: jest.fn() },
+  router: { back: jest.fn(), replace: jest.fn(), push: jest.fn() },
   Stack: {
     Screen: ({
       options,
@@ -28,6 +28,10 @@ jest.mock('expo-router', () => ({
       </>
     ),
   },
+}));
+jest.mock('@/billing', () => ({
+  ...jest.requireActual<object>('@/billing'),
+  billingAvailable: () => true,
 }));
 jest.mock('@/score/exports', () => ({ fileName: jest.fn() }));
 jest.mock('@/score/ExportSheet', () => ({ ExportSheet: () => null }));
@@ -77,9 +81,12 @@ const renameJob = jest.fn(async (_id: string, name: string) =>
 );
 
 async function renderJob(data: Job) {
-  jest
-    .mocked(useApi)
-    .mockReturnValue({ getJob: async () => data, deleteJob, renameJob } as unknown as Api);
+  jest.mocked(useApi).mockReturnValue({
+    getJob: async () => data,
+    me: async () => ({ plan: 'free' }),
+    deleteJob,
+    renameJob,
+  } as unknown as Api);
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity, refetchInterval: false },
@@ -223,6 +230,34 @@ describe('JobScreen', () => {
       }),
     );
     expect(await screen.findByText(/longer than 5 minutes/)).toBeTruthy();
+  });
+
+  it('offers a shorter recording or Pro when the clip was over the free limit', async () => {
+    await renderJob(
+      job({
+        status: 'failed',
+        error: {
+          code: 'invalid_input',
+          message: "This recording can't be transcribed: audio is longer than the 300 s limit.",
+        },
+      }),
+    );
+    await fireEvent.press(await screen.findByText(/See Pro/));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/pro', params: { reason: 'length' } });
+    await fireEvent.press(screen.getByText('Try a shorter recording'));
+    expect(router.replace).toHaveBeenCalledWith('/new');
+  });
+
+  it('offers to try again after any other failure, without Pro', async () => {
+    await renderJob(
+      job({
+        status: 'failed',
+        error: { code: 'stage_failed', message: 'Something went wrong on our side.' },
+      }),
+    );
+    await fireEvent.press(await screen.findByText('Try again'));
+    expect(router.replace).toHaveBeenCalledWith('/new');
+    expect(screen.queryByText(/See Pro/)).toBeNull();
   });
 
   it('deletes the job after the user confirms, then goes back', async () => {
