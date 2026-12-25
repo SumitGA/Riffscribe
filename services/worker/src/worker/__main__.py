@@ -8,6 +8,7 @@ import signal
 import threading
 from types import FrameType
 
+import redis
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from prometheus_client import start_http_server
@@ -15,6 +16,7 @@ from prometheus_client import start_http_server
 from tabscribe_platform.analytics import make_analytics
 from tabscribe_platform.db import make_engine, make_session_factory
 from tabscribe_platform.jobqueue import JobQueue, RedisJobQueue
+from tabscribe_platform.limits import Limiter
 from tabscribe_platform.observability import configure_logging, configure_tracing
 from tabscribe_platform.settings import get_settings
 from tabscribe_platform.storage import ObjectStore
@@ -65,6 +67,8 @@ def main() -> None:
         heartbeat_s=settings.queue_visibility_timeout_s / 3,
         analytics=make_analytics(settings),
         alerts=alerts,
+        # The same counters the API keeps: a failed job's count is given back (ADR-0016).
+        limiter=Limiter(redis.Redis.from_url(str(settings.redis_url))),
     )
 
     stop = threading.Event()

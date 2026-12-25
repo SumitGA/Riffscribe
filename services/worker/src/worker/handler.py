@@ -54,6 +54,7 @@ from tabscribe_platform.jobqueue import (
     StageMessage,
     queue_for_stage,
 )
+from tabscribe_platform.limits import Limiter
 from tabscribe_platform.observability import extract_trace, inject_trace, log_context
 from tabscribe_platform.storage import ObjectStore, job_prefix
 from worker.alerts import NoAlerts, OperatorAlerts
@@ -109,10 +110,12 @@ class StageWorker:
         stages: Callable[[], Sequence[Stage[Any]]] = default_stages,
         analytics: Analytics | None = None,
         alerts: OperatorAlerts | None = None,
+        limiter: Limiter | None = None,
     ) -> None:
         self._sessions = sessions
         self._analytics = analytics or NoAnalytics()
         self._alerts = alerts or NoAlerts()
+        self._limiter = limiter
         self._store = store
         self._queue = queue
         self._notifier = notifier
@@ -183,7 +186,7 @@ class StageWorker:
             with self._heartbeat(delivery):
                 result = self._run(message, source_key, config)
         except Exception as exc:
-            failure = _classify(exc)
+            failure = _classify(exc, config.max_duration_s)
             logger.warning("stage failed: %s", failure.detail, exc_info=failure.retryable)
             with self._sessions() as session:
                 job = self._load(session, message)
@@ -448,6 +451,8 @@ class StageWorker:
         # The database first: if we crash before telling the queue, the message comes back,
         # and a failed job's message is dropped.
         session.commit()
+        if dead:
+            self._refund(job)  # straight after the commit: the app reads both together
         self._queue.fail(delivery, failure.detail, retry=failure.retryable)
         if not dead:
             return "retried"
@@ -465,6 +470,15 @@ class StageWorker:
             )
         self._report(session, job)
         return "failed"
+
+    def _refund(self, job: Job) -> None:
+        """A failed job doesn't count against the user's monthly limit (ADR-0016); never raises."""
+        if self._limiter is None or job.submitted_at is None:
+            return
+        try:
+            self._limiter.refund_failed_job(job.user_id, job.id, job.submitted_at)
+        except Exception:
+            logger.exception("could not give back the failed job's monthly count")
 
     def _report(self, session: Session, job: Job) -> None:
         """The analytics event for an ended job (ADR-0017); never raises."""
@@ -524,13 +538,51 @@ class StageWorker:
             thread.join()
 
 
-def _classify(exc: Exception) -> _Failure:
+def _classify(exc: Exception, max_duration_s: float) -> _Failure:
     if isinstance(exc, StageFailedError) and not exc.retryable:
         # Bad input (not audio, too long, silent): tell the user why, without the details.
         cause = exc.__cause__
-        reason = cause.user_message if isinstance(cause, InvalidInputError) else "invalid input"
-        return _Failure(False, str(exc), f"This recording can't be transcribed: {reason}.")
+        if isinstance(cause, InvalidInputError):
+            message = user_message(cause.reason, max_duration_s)
+            if message is None:
+                message = f"This recording can't be transcribed: {cause.user_message}."
+        else:
+            message = "This recording can't be transcribed."
+        return _Failure(False, str(exc), message)
     return _Failure(True, f"{type(exc).__name__}: {exc}", INTERNAL_ERROR_MESSAGE)
+
+
+def _length(seconds: float) -> str:
+    """300 -> "5 minutes", 90 -> "90 seconds"."""
+    if seconds >= 60 and seconds % 60 == 0:
+        minutes = int(seconds // 60)
+        return f"{minutes} minute{'s' if minutes != 1 else ''}"
+    return f"{seconds:g} second{'s' if seconds != 1 else ''}"
+
+
+def user_message(reason: str | None, max_duration_s: float) -> str | None:
+    """What the app shows (and the push says) when the user's audio can't be transcribed. The
+    app looks for "longer than" to offer a shorter recording or Pro (jobs/[id].tsx)."""
+    match reason:
+        case "too_long":
+            return (
+                f"This recording is longer than {_length(max_duration_s)}, the longest your plan "
+                "takes. Trim it or choose a shorter one."
+            )
+        case "not_audio":
+            return (
+                "This file couldn't be read as audio. Try an M4A, MP3, WAV, FLAC, OGG or AAC file."
+            )
+        case "no_audio":
+            return "This file has no sound in it. Choose another recording."
+        case "too_short":
+            return "This recording is too short to transcribe. Record at least a few seconds."
+        case "silent":
+            return (
+                "No sound came through in this recording. Check the microphone is allowed and "
+                "not covered, or choose another file."
+            )
+    return None
 
 
 def remove_stale_tempdirs(max_age_s: float = 24 * 3600) -> None:

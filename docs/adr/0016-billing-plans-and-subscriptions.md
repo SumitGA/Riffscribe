@@ -40,6 +40,11 @@ Decisions taken with the operator on 2026-11-07:
   | Queue | normal | high priority | high priority |
 
   Changing a limit is a deploy, not an app update: the app reads them from `GET /me`.
+- **Only transcriptions the user gets count** (added 2026-12-24, v1.1.5). The API counts a job
+  against the month when it is submitted; if the job fails, for any reason, the worker gives
+  the count back to the month it was counted in, once per job (`tabscribe_platform/limits.py`).
+  Before this, a failed job used up one of the month's transcriptions, even when the failure
+  was ours. TD-56 records giving back rejected uploads too.
 - **`GET /me`** returns the plan, where it came from (`plan_source`: `default` or `admin`, later
   the stores) and its `limits`. It keeps `jobs_per_month` for app builds from before `limits`.
 - **A job's clip limit is fixed when it is submitted** (`jobs.max_duration_s`). The worker gives
@@ -107,6 +112,7 @@ Decisions taken with the operator on 2026-11-07:
 - The stores take 15% (Apple's Small Business Program, which needs applying for, and Google's
   rate for subscriptions) and handle sales tax. RevenueCat is free below about US$2,500 of
   monthly revenue.
-- TD-45 records the monthly cap on Pro; TD-46 records limits being fixed at submission.
+- TD-45 records the monthly cap on Pro; TD-46 records limits being fixed at submission; TD-56
+  records failed jobs not counting.
 - TD-47 records relying on RevenueCat and keeping a copy of its data.
 - TD-48 records Pro's benefits being written into the app as well as the server's settings.
