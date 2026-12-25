@@ -63,7 +63,8 @@ class Limiter:
 
     def monthly_jobs_used(self, user_id: str, *, now: datetime | None = None) -> int:
         value = self._redis.get(self._month_key(user_id, now))
-        return max(0, int(str(value))) if value is not None else 0
+        # int() takes str and bytes alike, so it works whether the client decodes or not.
+        return max(0, int(value)) if value is not None else 0
 
     def hit(self, user_id: str, action: str, limit: int, window_s: int) -> bool:
         """Fixed-window rate limit: False once `limit` hits happened in the current window."""

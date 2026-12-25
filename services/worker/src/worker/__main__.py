@@ -68,7 +68,7 @@ def main() -> None:
         analytics=make_analytics(settings),
         alerts=alerts,
         # The same counters the API keeps: a failed job's count is given back (ADR-0016).
-        limiter=Limiter(redis.Redis.from_url(str(settings.redis_url))),
+        limiter=Limiter(redis.Redis.from_url(str(settings.redis_url), decode_responses=True)),
     )
 
     stop = threading.Event()

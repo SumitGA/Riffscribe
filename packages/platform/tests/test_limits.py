@@ -6,6 +6,7 @@ import pytest
 import redis
 
 from tabscribe_platform.limits import Limiter
+from tabscribe_platform.settings import Settings
 
 pytestmark = pytest.mark.integration
 
@@ -45,3 +46,11 @@ def test_the_count_never_goes_below_zero(limiter: Limiter) -> None:
     assert limiter.monthly_jobs_used("bob", now=DEC) == 0
     assert limiter.take_monthly_job("bob", 1, now=DEC)
     assert not limiter.take_monthly_job("bob", 1, now=DEC)  # still a limit of one
+
+
+def test_counts_read_with_a_client_that_doesnt_decode(
+    limiter: Limiter, settings: Settings, key_prefix: str
+) -> None:
+    assert limiter.take_monthly_job("carol", 10, now=DEC)
+    raw = Limiter(redis.Redis.from_url(str(settings.redis_url)), prefix=f"{key_prefix}:limits")
+    assert raw.monthly_jobs_used("carol", now=DEC) == 1
