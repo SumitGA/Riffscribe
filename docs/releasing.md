@@ -49,6 +49,12 @@ Rolling back: `npx eas-cli update:republish` the previous update group (both pla
 2. Merge; CI's `fingerprint` job fails on purpose until the new builds are live. The server
    images don't wait for it, so server releases carry on meanwhile.
 3. `make mobile-release VERSION=x.y.z`: one EAS build for Android (AAB) and one for iOS.
+   Before submitting, install the Android build on a real phone (an internal-testing release
+   from Play, or the APK from a local `./gradlew assembleRelease`) and check it, since R8 only
+   runs in release builds (TD-54): Google and email sign-in, the Pro screen shows prices, a
+   push notification arrives, record and transcribe a take, the score and both sounds play,
+   export a PDF. In Play Console, App bundle explorer shows the build's deobfuscation file
+   (the bundle carries R8's mapping), so crash reports stay readable.
 4. Submit both: `npx eas-cli submit --platform all --latest` from `apps/mobile`, or upload
    by hand (Play Console: production release with notes; App Store Connect: new version,
    then submit for review). Use the same release notes for both.
