@@ -14,7 +14,9 @@ Once per account:
    **Allow**, session 24 hours, rule **Include → Emails →** your email. **Save**. Never use an
    Include rule of "Login Methods → One-time PIN": that lets anyone with an email in.
 
-Once per hostname (staging and production each):
+Once per hostname, for every hostname that reaches the environment (production has two:
+`riffscribe.sumitgautam.tech` and `riffscribeapp.com`; add each one to the same application
+**before** routing the domain to the tunnel):
 1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and
    private**.
 2. **Add public hostname**: subdomain `riffscribe` (staging: `riffscribe-staging`), domain
@@ -60,4 +62,14 @@ right count.
 The badge and the picker are the plan set here. A user with an active store subscription has
 Pro whatever the badge says (unless the badge is unlimited); `GET /me` reports
 `plan_source: store` for them. Subscriptions are not shown in this section yet (billing step 4).
+
+## Failures
+
+**Recent failures** on the dashboard lists the latest failed transcriptions: when, the step that
+gave up, the reason (`invalid_input` is the user's audio, such as a clip over the plan's limit;
+anything else is ours), what the user was told and the step's own error (hover for all of it).
+
+The accounts in `ADMIN_USER_IDS` also get a push notification on their phones when a job fails
+for a reason that isn't the user's audio (TD-55), at most 6 an hour. They need to be signed in to
+the app on that phone, with notifications allowed.
 

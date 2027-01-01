@@ -11,6 +11,9 @@ A user's plan is Pro while a subscription is paid up or in the store's grace per
 failed payment. An admin grant of unlimited outranks it. When a subscription ends, the user keeps
 every score; only new uploads go back to the free limits.
 
+A plan's monthly limit counts only transcriptions the user gets: a job that fails, whether
+the recording was unusable or our pipeline broke, is given back (ADR-0016, TD-56).
+
 ## How an event is handled
 
 1. RevenueCat calls `POST /billing/revenuecat` with `Authorization: Bearer <webhook secret>`.

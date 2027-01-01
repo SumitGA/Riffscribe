@@ -62,6 +62,8 @@ Formal decisions are in [`docs/adr/`](../adr/). This file is the plain-language 
 | [TD-52](#td-52-product-analytics-on-posthogs-free-cloud-plan) | Product analytics on PostHog's free cloud plan | Analytics | Over the free allowance, a second project, or more than a year of history |
 | [TD-53](#td-53-backups-share-the-apps-bucket-and-token) | Backups share the app's bucket and token | Infra / ops | Paying customers, a security review, or any leaked R2 token |
 | [TD-54](#td-54-r8-on-android-with-the-libraries-own-keep-rules) | R8 on Android with the libraries' own keep rules | Mobile | A release-only crash or a feature that works in debug but not in the store build |
+| [TD-55](#td-55-job-failures-alert-the-operator-through-our-own-push) | Job failures alert the operator through our own push | Ops | More than one person on call, alerts that need acknowledging, or app-side errors to catch |
+| [TD-56](#td-56-failed-jobs-dont-count-against-the-monthly-limit) | Failed jobs don't count against the monthly limit, rejected uploads included | Billing | Someone submits rejected uploads over and over, or failures start costing real compute |
 
 ---
 
@@ -1717,4 +1719,66 @@ heap, so `plugins/with-gradle-memory.js` raises it to 4 GB in the generated
 **Revisit when** a crash or missing feature appears only in the store build: add the narrowest
 `extraProguardRules` entry for that library under `expo-build-properties` in `app.json`, with a
 comment saying why.
+
+---
+
+## TD-55: Job failures alert the operator through our own push
+
+**Concept.** Error tracking (Sentry and the like) records unexpected errors with their context
+and alerts on new ones; paging services (PagerDuty, Opsgenie) make sure someone acknowledges an
+alert. Both are another vendor that receives data.
+
+**What we did.** When a job fails for a reason that isn't the user's audio (anything but
+`invalid_input`: a stage that kept failing, a worker that kept dying), the worker sends a push
+notification to the admins' own devices (`ADMIN_USER_IDS`, passed to the worker as
+`WORKER_OPERATOR_USER_IDS`), through the Expo push service the app already uses
+(`worker/alerts.py`). It holds the stage, the first line of the error and the job's ID, nothing
+from the recording. At most 6 an hour per worker process. The admin page lists recent failures
+with the stage and the full error (`/admin/api/failures`).
+
+**Pros**
+- No new vendor, account, privacy-policy change or dependency; ships with a server release.
+- Fires only for problems that are ours to fix: a too-long clip doesn't wake anyone.
+
+**Cons**
+- No acknowledgement, escalation or grouping: a missed push is just missed (the admin page and
+  the logs still have every failure).
+- Covers job failures only, not API errors or errors in the app.
+- The hourly cap is per worker process, so several workers could send a few each.
+- Needs the admin's account signed in to the app with notifications allowed on that phone.
+
+**Revisit when** more than one person shares the on-call, alerts need acknowledging, or errors
+outside jobs (API, app) need catching: error tracking (Sentry, or PostHog's) for those, and a
+paging service only with a team.
+
+---
+
+## TD-56: Failed jobs don't count against the monthly limit
+
+**Concept.** A usage-based plan has to decide what counts as use. The API counts a job when it
+is submitted (so two phones can't both take the last one of the month), which means a job that
+later fails has been counted for nothing.
+
+**What we did.** When a job fails, the worker gives its count back
+(`Limiter.refund_failed_job`), whatever the reason: our pipeline breaking, or the user's file
+being too long, not audio or silent. It goes back to the month the job was counted in (a job
+submitted on 31 Dec that fails on 1 Jan refunds December), once per job (a Redis marker, so a
+redelivered message can't refund twice), and never below zero. Failures also get plain-language
+messages from the worker (`worker.handler.user_message`), from a stable `reason` code the
+pipeline sets, so the pipeline's CLI keeps its technical wording.
+
+**Pros**
+- Fair and easy to explain: "only transcriptions you get count". A pipeline bug costs users
+  nothing.
+- One rule, not a list of which failures count.
+
+**Cons**
+- Rejected uploads are free, so a user could submit them over and over. They cost little
+  (normalize rejects a file within seconds, the API checks size and type first, and the app now
+  stops over-long files before uploading), but nothing limits how many.
+- The count is in Redis, not Postgres: if Redis loses its data, the month's counts reset
+  (already true of the counting itself).
+
+**Revisit when** someone abuses free rejections (add a per-day cap on failed submissions), or
+failures start costing real compute (count rejections again, or only after some number).
 

@@ -9,6 +9,7 @@ import { useApi } from '@/api/provider';
 import NewTake from '@/app/new';
 import type { AudioClip } from '@/audio/clip';
 import { levelFromDecibels, resample } from '@/audio/LevelBars';
+import { pickAudioFile } from '@/audio/pickAudioFile';
 import { startTranscription } from '@/jobs/transcribe';
 
 const take: AudioClip = {
@@ -33,12 +34,14 @@ jest.mock('@/billing', () => ({
 let usedThisMonth = 3;
 let mockLongTake = false;
 const mockTake = () => (mockLongTake ? { ...take, durationMs: 6 * 60 * 1000 } : take);
+let mockPlayerSeconds = 5.2; // what the player measures once the clip is loaded
 jest.mock('expo-audio', () => ({
   useAudioPlayer: () => ({ play: jest.fn(), pause: jest.fn(), seekTo: jest.fn() }),
   useAudioPlayerStatus: () => ({
+    isLoaded: true,
     playing: false,
     currentTime: 0,
-    duration: 5.2,
+    duration: mockPlayerSeconds,
     didJustFinish: false,
   }),
 }));
@@ -47,13 +50,31 @@ jest.mock('@/audio/pickAudioFile', () => ({ pickAudioFile: jest.fn() }));
 jest.mock('@/audio/Recorder', () => {
   const { Pressable, Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    Recorder: ({ onRecorded }: { onRecorded: (clip: AudioClip) => void }) => (
-      <Pressable accessibilityRole="button" onPress={() => onRecorded(mockTake())}>
-        <Text>Finish recording</Text>
-      </Pressable>
+    Recorder: ({
+      onRecorded,
+      onImport,
+    }: {
+      onRecorded: (clip: AudioClip) => void;
+      onImport: () => void;
+    }) => (
+      <>
+        <Pressable accessibilityRole="button" onPress={() => onRecorded(mockTake())}>
+          <Text>Finish recording</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={onImport}>
+          <Text>Import a file</Text>
+        </Pressable>
+      </>
     ),
   };
 });
+// A picked file comes without a length (pickAudioFile.ts); only the player can tell.
+const picked: AudioClip = {
+  uri: 'file:///cache/song.m4a',
+  name: 'song.m4a',
+  contentType: 'audio/mp4',
+  sizeBytes: 9_600_000,
+};
 jest.mock('@/jobs/transcribe', () => ({ startTranscription: jest.fn(), uploadFile: jest.fn() }));
 
 beforeEach(() => {
@@ -62,6 +83,7 @@ beforeEach(() => {
   mockCanBuy = false;
   usedThisMonth = 3;
   mockLongTake = false;
+  mockPlayerSeconds = 5.2;
   jest.mocked(useApi).mockReturnValue({
     me: async () => ({
       user_id: 'u',
@@ -205,6 +227,28 @@ describe('NewTake, plan limits', () => {
     expect(startTranscription).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText('See Pro'));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/pro', params: { reason: 'length' } });
+  });
+
+  it("stops a picked file over the plan's limit before uploading it", async () => {
+    mockPlayerSeconds = 6 * 60;
+    mockCanBuy = true;
+    jest.mocked(pickAudioFile).mockResolvedValue({ kind: 'picked', clip: picked });
+    await renderNewTake();
+    await fireEvent.press(screen.getByText('Import a file'));
+    expect(await screen.findByTestId('limit-message')).toHaveTextContent(/up to 5 min/);
+    await fireEvent.press(screen.getByText('Transcribe'));
+    expect(startTranscription).not.toHaveBeenCalled();
+    expect(screen.getByText('See Pro')).toBeTruthy();
+  });
+
+  it('lets a picked file within the limit through', async () => {
+    mockPlayerSeconds = 4 * 60;
+    jest.mocked(pickAudioFile).mockResolvedValue({ kind: 'picked', clip: picked });
+    await renderNewTake();
+    await fireEvent.press(screen.getByText('Import a file'));
+    await fireEvent.press(await screen.findByText('Transcribe'));
+    expect(screen.queryByTestId('limit-message')).toBeNull();
+    await waitFor(() => expect(startTranscription).toHaveBeenCalled());
   });
 
   it("offers no purchase in a build that can't sell Pro", async () => {

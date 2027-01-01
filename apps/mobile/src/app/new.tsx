@@ -285,7 +285,12 @@ function Review({
     me.data && hasMonthlyLimit(me.data)
       ? Math.max(0, monthlyLimit(me.data) - me.data.jobs_this_month)
       : undefined;
-  const block = limitReached(me.data, clip, transcribe.error);
+  // Picked files come without a length; the player knows it once loaded, so a clip over the
+  // plan's limit is stopped here instead of after the upload (the 16 Dec 2026 failure).
+  const measured =
+    clip.durationMs ??
+    (playback.isLoaded && playback.duration > 0 ? playback.duration * 1000 : undefined);
+  const block = limitReached(me.data, { ...clip, durationMs: measured }, transcribe.error);
   const blockReason = block?.reason;
   useEffect(() => {
     if (blockReason) {

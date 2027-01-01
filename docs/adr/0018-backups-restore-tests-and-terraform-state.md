@@ -45,7 +45,8 @@ happened to notice. ADR-0012 decided on an external uptime check, but none had b
 - **Uptime:** an external monitor (UptimeRobot, free plan) fetches `https://<host>/readyz`
   every 5 minutes. That endpoint answers only when the tunnel, Caddy, the API, Postgres and
   Valkey are all up. The monitor alerts by email and phone push. This is the check ADR-0012
-  asked for.
+  asked for. Live since 13 Dec 2026 as a plain HTTP check, and since 19 Dec 2026 as a Keyword
+  monitor on `/readyz` (a second monitor watches the home page).
 
 **First drill, 13 Dec 2026, production:** dump `backups/2026-12-13T031702Z.dump` (33 KB).
 Download took 3 s, restore 3 s, 6 s in total. All 10 tables matched live row for row (23

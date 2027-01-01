@@ -6,6 +6,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,10 +39,11 @@ from tabscribe_platform.jobqueue import (
     RedisJobQueue,
     StageMessage,
 )
+from tabscribe_platform.limits import Limiter
 from tabscribe_platform.observability import JsonFormatter, inject_trace
 from tabscribe_platform.storage import ObjectStore, job_key, job_prefix
 from testsupport.analytics import RecordingAnalytics
-from worker.handler import INTERNAL_ERROR_MESSAGE, StageWorker
+from worker.handler import INTERNAL_ERROR_MESSAGE, StageWorker, user_message
 from worker.settings import WorkerSettings
 
 pytestmark = pytest.mark.integration
@@ -79,16 +81,50 @@ def queue(
     return RedisJobQueue(redis_client, visibility_timeout_s=60, prefix=key_prefix, clock=clock)
 
 
+class RecordingAlerts:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []  # (stage, error_code)
+
+    def job_failed(
+        self, *, job_id: uuid.UUID, user_id: str, stage: str, error_code: str, detail: str
+    ) -> None:
+        self.sent.append((stage, error_code))
+
+
 @pytest.fixture
 def notifier() -> RecordingNotifier:
     return RecordingNotifier()
 
 
 @pytest.fixture
+def alerts() -> RecordingAlerts:
+    return RecordingAlerts()
+
+
+@pytest.fixture
+def limiter(redis_client: "redis.Redis", key_prefix: str, queue: RedisJobQueue) -> Limiter:
+    """Under the queue's prefix, so its keys are cleaned up with the queue's."""
+    return Limiter(redis_client, prefix=f"{key_prefix}:limits")
+
+
+@pytest.fixture
 def stage_worker(
-    db: Engine, object_store: ObjectStore, queue: RedisJobQueue, notifier: RecordingNotifier
+    db: Engine,
+    object_store: ObjectStore,
+    queue: RedisJobQueue,
+    notifier: RecordingNotifier,
+    alerts: RecordingAlerts,
+    limiter: Limiter,
 ) -> StageWorker:
-    return StageWorker(make_session_factory(db), object_store, queue, notifier, heartbeat_s=20)
+    return StageWorker(
+        make_session_factory(db),
+        object_store,
+        queue,
+        notifier,
+        heartbeat_s=20,
+        alerts=alerts,
+        limiter=limiter,
+    )
 
 
 SubmitJob = Callable[..., uuid.UUID]
@@ -130,6 +166,7 @@ def submit_job(
                     source_content_type="audio/flac",
                     source_size_bytes=clip.stat().st_size,
                     max_duration_s=max_duration_s,
+                    submitted_at=job.pop("submitted_at", datetime.now(UTC)),
                 )
             )
             session.commit()
@@ -278,6 +315,7 @@ def test_bad_input_fails_the_job_without_retrying(
     submit_job: SubmitJob,
     db: Engine,
     notifier: RecordingNotifier,
+    alerts: RecordingAlerts,
 ) -> None:
     job_id = submit_job(b"this is not audio")
     assert drain(stage_worker, queue) == 1
@@ -286,12 +324,15 @@ def test_bad_input_fails_the_job_without_retrying(
     assert job.status is JobStatus.FAILED
     assert job.error_code == "invalid_input"
     # Only the reason: ffmpeg's output (with server paths) stays in stage_runs and the logs.
-    assert job.error_message == "This recording can't be transcribed: could not decode audio."
+    assert job.error_message == (
+        "This file couldn't be read as audio. Try an M4A, MP3, WAV, FLAC, OGG or AAC file."
+    )
     last_error = runs["normalize"].last_error or ""
     assert last_error.startswith("stage 'normalize' failed: could not decode audio: ")
     assert runs["normalize"].status is StageStatus.FAILED
     assert len(queue.dead_letters()) == 1
     assert notifier.sent[-1][2] is JobStatus.FAILED
+    assert alerts.sent == []  # the user's audio: no operator alert (TD-55)
 
 
 def test_the_plans_clip_limit_applies(
@@ -303,7 +344,61 @@ def test_the_plans_clip_limit_applies(
     job, _ = load(db, job_id)
     assert job.status is JobStatus.FAILED
     assert job.error_code == "invalid_input"
-    assert job.error_message is not None and "longer than the 1 s limit" in job.error_message
+    # In the user's words; the app looks for "longer than" to offer a shorter clip or Pro.
+    assert job.error_message == (
+        "This recording is longer than 1 second, the longest your plan takes. "
+        "Trim it or choose a shorter one."
+    )
+
+
+def test_the_users_words_for_each_reason() -> None:
+    assert (user_message("too_long", 300) or "").startswith(
+        "This recording is longer than 5 minutes,"
+    )
+    assert (user_message("too_long", 900) or "").startswith(
+        "This recording is longer than 15 minutes,"
+    )
+    assert (user_message("too_long", 90) or "").startswith(
+        "This recording is longer than 90 seconds,"
+    )
+    for reason in ("not_audio", "no_audio", "too_short", "silent"):
+        text = user_message(reason, 300)
+        assert text and " s " not in text and "decode" not in text  # no jargon
+    assert user_message(None, 300) is None  # falls back to the pipeline's own words
+
+
+def test_a_failed_job_doesnt_count_against_the_month(
+    stage_worker: StageWorker,
+    queue: RedisJobQueue,
+    submit_job: SubmitJob,
+    limiter: Limiter,
+    s3_user: str,
+) -> None:
+    submitted = datetime.now(UTC)
+    assert limiter.take_monthly_job(s3_user, 10, now=submitted)  # what the API does on submit
+    submit_job(b"this is not audio", submitted_at=submitted)
+    assert drain(stage_worker, queue) == 1
+    assert limiter.monthly_jobs_used(s3_user, now=submitted) == 0
+
+
+def test_a_job_that_fails_every_attempt_is_given_back_once(
+    stage_worker: StageWorker,
+    queue: RedisJobQueue,
+    submit_job: SubmitJob,
+    limiter: Limiter,
+    s3_user: str,
+    clock: FakeClock,
+    flaky_pipeline: list[int],
+) -> None:
+    submitted = datetime.now(UTC)
+    for _ in range(2):
+        assert limiter.take_monthly_job(s3_user, 10, now=submitted)
+    flaky_pipeline[0] = MAX_ATTEMPTS
+    submit_job()
+    for _ in range(MAX_ATTEMPTS):
+        drain(stage_worker, queue)
+        clock.now += 1000
+    assert limiter.monthly_jobs_used(s3_user, now=submitted) == 1  # retries don't refund
 
 
 @pytest.fixture
@@ -352,6 +447,7 @@ def test_failing_every_attempt_fails_the_job(
     db: Engine,
     clock: FakeClock,
     flaky_pipeline: list[int],
+    alerts: RecordingAlerts,
 ) -> None:
     flaky_pipeline[0] = MAX_ATTEMPTS
     job_id = submit_job()
@@ -363,6 +459,7 @@ def test_failing_every_attempt_fails_the_job(
     assert (job.error_code, job.error_message) == ("stage_failed", INTERNAL_ERROR_MESSAGE)
     assert runs["normalize"].attempts == MAX_ATTEMPTS
     assert len(queue.dead_letters()) == 1
+    assert alerts.sent == [("normalize", "stage_failed")]  # once, when the job gives up
 
 
 def test_worker_that_kept_dying_fails_the_job(

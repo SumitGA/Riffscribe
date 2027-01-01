@@ -8,7 +8,7 @@ import pytest
 import soundfile
 
 from pipeline.config import Instrument, PipelineConfig
-from pipeline.errors import StageFailedError
+from pipeline.errors import InvalidInputError, StageFailedError
 from pipeline.runner import run_pipeline
 from pipeline.stages.normalize import (
     SAMPLE_RATE,
@@ -104,21 +104,28 @@ def test_loud_input_is_kept_below_full_scale(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("audio", "cfg", "message"),
+    ("audio", "cfg", "message", "reason"),
     [
-        (tone(3.0, 44_100), GUITAR.model_copy(update={"max_duration_s": 2.0}), "longer than"),
-        (tone(0.5, 44_100), GUITAR, "less than 1 s"),
-        (np.zeros(3 * 44_100, dtype=np.float32), GUITAR, "silent"),
+        (
+            tone(3.0, 44_100),
+            GUITAR.model_copy(update={"max_duration_s": 2.0}),
+            "longer than",
+            "too_long",
+        ),
+        (tone(0.5, 44_100), GUITAR, "less than 1 s", "too_short"),
+        (np.zeros(3 * 44_100, dtype=np.float32), GUITAR, "silent", "silent"),
     ],
     ids=["too-long", "too-short", "silent"],
 )
 def test_invalid_audio_is_rejected_without_retry(
-    tmp_path: Path, audio: np.ndarray, cfg: PipelineConfig, message: str
+    tmp_path: Path, audio: np.ndarray, cfg: PipelineConfig, message: str, reason: str
 ) -> None:
     err = failure(write_wav(tmp_path / "in.wav", audio, 44_100), tmp_path / "work", cfg)
 
     assert message in str(err)
     assert not err.retryable
+    assert isinstance(err.__cause__, InvalidInputError)
+    assert err.__cause__.reason == reason  # apps word the message from this
 
 
 def test_non_audio_file_is_rejected_without_retry(tmp_path: Path) -> None:
@@ -128,6 +135,8 @@ def test_non_audio_file_is_rejected_without_retry(tmp_path: Path) -> None:
 
     assert "could not decode audio" in str(err)
     assert not err.retryable
+    assert isinstance(err.__cause__, InvalidInputError)
+    assert err.__cause__.reason == "not_audio"
 
 
 def test_missing_ffmpeg_is_retryable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

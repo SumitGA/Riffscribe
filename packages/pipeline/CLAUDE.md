@@ -1,0 +1,7 @@
+# Pipeline (packages/pipeline)
+
+## ML stack (defaults — ask before changing)
+- **ML pipeline (CPU-only by default):** guitar notes from the GAPS model (MIT, fine-tuned from Kong et al.'s CC BY 4.0 piano model; converted to int8 ONNX in `pipeline/models/gaps/`, ported in `pipeline/gaps.py`, ADR-0014); Basic Pitch for piano notes and the activations behind chord names: the model file is vendored in `pipeline/models/basic_pitch/` and run with ONNX Runtime; its pre/post-processing is ported in `pipeline/basic_pitch.py` (the `basic-pitch` package can't install on Python 3.12, see TD-11), beats from the Beat This! model (MIT; `small0` converted to ONNX in `pipeline/models/beat_this/`, ported in `pipeline/beat_this.py`, ADR-0013) tracked by our port of librosa's beat tracker (`pipeline/beats.py`, ADR-0005; Basic Pitch onsets are the fallback; librosa itself is not a dependency), our own MusicXML writer (`pipeline/musicxml.py`, ADR-0006; music21 is not a dependency), and a Rust tab-fingering module (Viterbi over playable positions). Demucs (htdemucs) source separation is an optional extra, off by default (`separate` is a passthrough).
+
+## Tests
+- Pipeline tests are golden-file tests on short fixture clips. Track note-level F1 with `mir_eval` and fail CI on regressions: `make test-accuracy` scores GuitarSet excerpts, held-out Guitar-TECHS excerpts (no model we use trained on them; quote these numbers, TD-8) and synthetic piano clips against `tests/accuracy_baseline.json` (`UPDATE_BASELINE=1` to accept new numbers in the same commit as the change).

@@ -49,7 +49,9 @@ class NormalizeStage(Stage[NormalizedAudio]):
         # Decode slightly past the limit so an over-long file is detected without decoding it all.
         audio = decode(inputs.path(inputs.get(SourceAudio).audio), max_seconds=max_s + 1)
         if audio.size > max_s * SAMPLE_RATE:
-            raise InvalidInputError(f"audio is longer than the {max_s:g} s limit")
+            raise InvalidInputError(
+                f"audio is longer than the {max_s:g} s limit", reason="too_long"
+            )
         _require_min_duration(audio)
 
         start, end = _sound_bounds(audio)
@@ -88,12 +90,12 @@ def decode(path: Path, max_seconds: float) -> Audio:
             raise RuntimeError("ffmpeg not found; install it or set FFMPEG_BINARY") from exc
         if proc.returncode != 0:
             detail = proc.stderr.decode(errors="replace").strip()[-300:]
-            raise InvalidInputError("could not decode audio", detail=detail)
+            raise InvalidInputError("could not decode audio", detail=detail, reason="not_audio")
         audio: Audio = (
             np.fromfile(raw, dtype=np.float32) if raw.exists() else np.empty(0, np.float32)
         )
     if audio.size == 0:
-        raise InvalidInputError("file contains no audio samples")
+        raise InvalidInputError("file contains no audio samples", reason="no_audio")
     # One boolean mask (1/4 of the audio size); nan_to_num would allocate several.
     bad = ~np.isfinite(audio)
     if bad.any():
@@ -111,7 +113,7 @@ def pcm_sha256(flac: Path) -> str:
 
 def _require_min_duration(audio: Audio) -> None:
     if audio.size < MIN_DURATION_S * SAMPLE_RATE:
-        raise InvalidInputError(f"less than {MIN_DURATION_S:g} s of sound")
+        raise InvalidInputError(f"less than {MIN_DURATION_S:g} s of sound", reason="too_short")
 
 
 def _sound_bounds(audio: Audio) -> tuple[int, int]:
@@ -120,7 +122,7 @@ def _sound_bounds(audio: Audio) -> tuple[int, int]:
     level_db = 10 * np.log10(np.einsum("ij,ij->i", blocks, blocks) / BLOCK + 1e-12)
     loudest = float(level_db.max())
     if loudest < SILENCE_FLOOR_DBFS:
-        raise InvalidInputError("no sound detected; the recording is silent")
+        raise InvalidInputError("no sound detected; the recording is silent", reason="silent")
     loud = np.flatnonzero(level_db > max(SILENCE_FLOOR_DBFS, loudest - EDGE_RANGE_DB))
     pad = int(EDGE_PAD_S * SAMPLE_RATE)
     start = max(0, int(loud[0]) * BLOCK - pad)

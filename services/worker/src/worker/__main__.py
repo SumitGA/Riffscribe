@@ -8,6 +8,7 @@ import signal
 import threading
 from types import FrameType
 
+import redis
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from prometheus_client import start_http_server
@@ -15,9 +16,11 @@ from prometheus_client import start_http_server
 from tabscribe_platform.analytics import make_analytics
 from tabscribe_platform.db import make_engine, make_session_factory
 from tabscribe_platform.jobqueue import JobQueue, RedisJobQueue
+from tabscribe_platform.limits import Limiter
 from tabscribe_platform.observability import configure_logging, configure_tracing
 from tabscribe_platform.settings import get_settings
 from tabscribe_platform.storage import ObjectStore
+from worker.alerts import ExpoOperatorAlerts, NoAlerts, OperatorAlerts
 from worker.handler import StageWorker, remove_stale_tempdirs
 from worker.notify import ExpoPushNotifier, LogNotifier, Notifier, expo_sender
 from worker.settings import WorkerSettings
@@ -48,11 +51,13 @@ def main() -> None:
     )
     sessions = make_session_factory(make_engine(str(settings.database_url)))
     notifier: Notifier = LogNotifier()
+    alerts: OperatorAlerts = NoAlerts()
     if worker_settings.notifier == "expo":
         token = worker_settings.expo_access_token
-        notifier = ExpoPushNotifier(
-            sessions, expo_sender(token.get_secret_value() if token else None)
-        )
+        send = expo_sender(token.get_secret_value() if token else None)
+        notifier = ExpoPushNotifier(sessions, send)
+        if worker_settings.operator_ids:
+            alerts = ExpoOperatorAlerts(sessions, send, worker_settings.operator_ids)
     worker = StageWorker(
         sessions,
         ObjectStore(settings),
@@ -61,6 +66,9 @@ def main() -> None:
         # Three heartbeats per timeout: one can be late without losing the message.
         heartbeat_s=settings.queue_visibility_timeout_s / 3,
         analytics=make_analytics(settings),
+        alerts=alerts,
+        # The same counters the API keeps: a failed job's count is given back (ADR-0016).
+        limiter=Limiter(redis.Redis.from_url(str(settings.redis_url), decode_responses=True)),
     )
 
     stop = threading.Event()

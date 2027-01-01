@@ -20,12 +20,12 @@ from api.deps import (
     get_redis,
     get_session_factory,
 )
-from api.limits import Limiter
 from api.main import app
 from api.settings import ApiSettings
 from tabscribe_platform.analytics import NoAnalytics
 from tabscribe_platform.db import BillingEnvironment, make_session_factory
 from tabscribe_platform.jobqueue import RedisJobQueue
+from tabscribe_platform.limits import Limiter
 from tabscribe_platform.storage import ObjectStore
 
 WEBHOOK_SECRET = "test-webhook-secret"

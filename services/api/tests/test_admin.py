@@ -78,7 +78,7 @@ def test_only_listed_admins_get_in(as_admin: TestClient) -> None:
     refused = as_admin.get("/admin/api/overview", headers=auth("user_mallory"))
     assert refused.status_code == 403
     assert "user_mallory" in refused.json()["detail"]  # how the operator finds the ID to add
-    for path in ("overview", "retention", "users", "users/x/jobs"):
+    for path in ("overview", "retention", "users", "users/x/jobs", "failures"):
         assert as_admin.get(f"/admin/api/{path}", headers=auth(ADMIN)).status_code == 200
     assert as_admin.get("/admin/api/users", headers=auth("user_other_admin")).status_code == 200
 
@@ -210,6 +210,40 @@ def test_users_and_their_jobs(as_admin: TestClient, db: Engine) -> None:
         "guitar",
     )
     assert jobs[0]["seconds"] == 40.0
+
+
+def test_recent_failures_show_the_stage_and_its_error(as_admin: TestClient, db: Engine) -> None:
+    add_job(db, "user_a", 3)  # succeeded: not listed
+    older = add_job(db, "user_a", 2, JobStatus.FAILED, error_code="invalid_input")
+    newer = add_job(db, "user_b", 1, JobStatus.FAILED, error_code="stage_failed")
+    with Session(db) as session:
+        session.add(
+            StageRun(
+                job_id=newer,
+                stage="transcribe",
+                status=StageStatus.FAILED,
+                attempts=3,
+                last_error="RuntimeError: model exploded",
+            )
+        )
+        session.add(StageRun(job_id=newer, stage="normalize", status=StageStatus.SUCCEEDED))
+        session.commit()
+
+    failures = as_admin.get("/admin/api/failures", headers=auth(ADMIN)).json()["failures"]
+    assert [f["job_id"] for f in failures] == [str(newer), str(older)]  # newest first
+    first = failures[0]
+    assert (first["user_id"], first["stage"], first["attempts"], first["error_code"]) == (
+        "user_b",
+        "transcribe",
+        3,
+        "stage_failed",
+    )
+    assert first["detail"] == "RuntimeError: model exploded"
+    assert (failures[1]["stage"], failures[1]["detail"]) == (None, None)  # no stage row
+    assert (
+        as_admin.get("/admin/api/failures?limit=1", headers=auth(ADMIN)).json()["failures"]
+        == failures[:1]
+    )
 
 
 def test_clerk_users_are_read_page_by_page(monkeypatch: pytest.MonkeyPatch) -> None:
